@@ -7142,10 +7142,25 @@
   // `byViewer` is true for a tune the viewer made (a pick in the guide, channel up or down, a number key).
   // Only those are remembered for OPEN ON LAST CHANNEL; the page's own (the first channel after a load, the
   // fallback when a package goes) are not, so they never replace the channel the viewer was last on.
-  function switchChannel(channelId, byViewer) {
+  // Scroll-preview tuning (TV): the focused channel auto-tunes after a short settle, at low
+  // res, so browsing the guide shows moving video without thrashing the HW decoder. A real
+  // tune (Select / channel up-down / autostart) carries no previewQuality and plays at the
+  // viewer's chosen STREAM QUALITY.
+  let previewTuneTimer = null;
+  let activePreviewQuality = null;    // 'low' while the channel now on screen is a scroll-preview
+  let currentTuneIsPreview = false;   // the channel now on screen was tuned as a preview
+  const PREVIEW_TUNE_DELAY_MS = 500;
+
+  function switchChannel(channelId, byViewer, previewQuality) {
     const ch = CHANNELS.find(c => c.id === channelId);
     if (!ch || !ch.enabled) return;
     if (currentChannel === channelId) return;
+
+    // Low res for a scroll-preview, the viewer's quality for a real tune. effectiveQualityFor()
+    // reads this while the stream URL is built (async), so it is set here, synchronously, on
+    // every tune. A real tune passes no previewQuality, so it always resets to full quality.
+    activePreviewQuality = previewQuality === 'low' ? 'low' : null;
+    currentTuneIsPreview = activePreviewQuality === 'low';
 
     if (!ch.weather) hideWeatherScreen();
     clearVideoError();
@@ -7268,7 +7283,9 @@
   // The quality a program is asked for: the viewer's STREAM QUALITY, except on the one retry capped at 1080p that follows a server
   // stream that failed or starved (the Apple TV's ladder, scripts/nostalgex-playback-recovery.js): then HIGH when the viewer set no ceiling.
   function effectiveQualityFor(item) {
-    const current = NostalgexStreamQuality.current();
+    // A scroll-preview forces LOW; otherwise the viewer's saved STREAM QUALITY. The capped
+    // retry after a failed/starved server stream still asks for HIGH when no ceiling is set.
+    const current = activePreviewQuality || NostalgexStreamQuality.current();
     return item && item._cappedRetry && !NostalgexStreamQuality.isCapped(current) ? 'high' : current;
   }
 
@@ -7276,7 +7293,7 @@
     const msid = item.partKey || item.ratingKey;
     // Read once per programme: a change in Settings applies from the next one.
     // The capped retry after a failed server stream asks for HIGH when the viewer set no ceiling (see effectiveQualityFor).
-    const streamQualityAtTune = item && item._cappedRetry && !NostalgexStreamQuality.isCapped(NostalgexStreamQuality.current()) ? 'high' : NostalgexStreamQuality.current();
+    const streamQualityAtTune = effectiveQualityFor(item);
     const startTicks = item.offsetSeconds ? Math.floor(item.offsetSeconds) * 10000000 : 0;
     // No StartTimeTicks on the fallback URL. Jellyfin copies the master's query string onto
     // main.m3u8 and then onto every segment, and its segment handler refuses the parameter:
@@ -8449,6 +8466,26 @@
     // channel, and a later programme with its time range once the cursor is later than now.
     applyGuideCursor();
     updateInfoPanel();
+    schedulePreviewTune();
+  }
+
+  // TV only: once the highlight has settled on a different channel for PREVIEW_TUNE_DELAY_MS,
+  // tune it as a low-res preview so the inline video follows what you are browsing. Debounced
+  // on every focus move so scrolling fast through rows never fires a tune per row — that
+  // per-row video reload was the scroll flash we removed on 2026-12-07. The info panel
+  // (poster/title) already updated instantly above, at no cost; only the video waits.
+  function schedulePreviewTune() {
+    if (!window.tizen) return;                                   // TV only; web is unchanged
+    if (previewTuneTimer) { clearTimeout(previewTuneTimer); previewTuneTimer = null; }
+    if (guidePromoKey || guideStripeMode || isVideoFullscreen()) return;
+    const ch = getEnabledChannels()[guideFocusIndex];
+    if (!ch || ch.id === currentChannel) return;                 // already playing this one
+    previewTuneTimer = setTimeout(() => {
+      previewTuneTimer = null;
+      const c = getEnabledChannels()[guideFocusIndex];           // re-read: focus may have moved
+      if (!c || c.id === currentChannel || guidePromoKey || guideStripeMode || isVideoFullscreen()) return;
+      switchChannel(c.id, false, 'low');                         // byViewer=false: don't remember as last channel
+    }, PREVIEW_TUNE_DELAY_MS);
   }
 
   // ══════════════════════════════════════
@@ -9432,8 +9469,9 @@
   // the background goes through here, so a library refresh never restarts playback.
   function tuneFromGuide(channelId) {
     resetGuideCursor();
+    if (previewTuneTimer) { clearTimeout(previewTuneTimer); previewTuneTimer = null; }
     if (sleepStoppedPlayback && channelId === currentChannel) currentChannel = null;
-    switchChannel(channelId, true);
+    switchChannel(channelId, true);   // no previewQuality: a real tune at full STREAM QUALITY
   }
 
   /* ══════════════════════════════════════
@@ -14097,7 +14135,16 @@
         // Enter on a row tunes it; Enter on the row that is already playing goes full screen. Either way the cursor is back on the live
         // programme (the Apple TV resets it before both).
         resetGuideCursor();
-        if (ch && ch.id === currentChannel && !sleepStoppedPlayback && !isVideoFullscreen()) toggleFullscreen();
+        if (ch && ch.id === currentChannel && !sleepStoppedPlayback && !isVideoFullscreen()) {
+          // Select on the channel that's playing goes fullscreen. If it's only a low-res
+          // scroll-preview, re-tune it at full quality first so fullscreen isn't 480p blown up.
+          if (currentTuneIsPreview) {
+            if (previewTuneTimer) { clearTimeout(previewTuneTimer); previewTuneTimer = null; }
+            currentChannel = null;        // force switchChannel past its same-channel guard
+            switchChannel(ch.id, true);
+          }
+          toggleFullscreen();
+        }
         else if (ch) tuneFromGuide(ch.id);
         e.preventDefault();
         return;
