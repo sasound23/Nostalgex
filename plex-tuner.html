@@ -73,6 +73,11 @@
      preview off the top -- and the preview size drifted, being 50% of a variable-height parent. Verified
      on-device: top stays put, grid-body scrolls internally. */
   html.tizen-tv .player-screen.layout-side { height: 100vh; max-height: 100vh; overflow: hidden; }
+  /* The player-screen is position:fixed with no width, so it shrink-wraps to its content. When the
+     weather channel empties the <video> (it draws on a canvas instead), that content collapses and
+     the whole box shrank to ~797px -- the picture and guide squeezed into the left with black on the
+     right. Pin it to the full viewport width so no channel can collapse the layout. */
+  html.tizen-tv .player-screen.layout-side { width: 100vw; left: 0; }
   html.tizen-tv .player-screen.layout-side .video-area { overflow: hidden; }
   html.tizen-tv .player-screen.layout-side .guide-grid { min-height: 0; }
   /* Sam reaches Settings from the SETTINGS rows slotted through the guide, so drop the top-corner gear. */
