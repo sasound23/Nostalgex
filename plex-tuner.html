@@ -864,6 +864,17 @@
   .cfg-load-status .gl-bar { width: min(280px, 60%); }
 
   /* Static noise overlay for channel switching */
+  /* TV: the focused channel's poster fills the video area while its stream spins up, instead of a
+     black frame. JS adds .visible only on the TV build; web never shows it. */
+  #tv-preview-poster {
+    position: absolute;
+    inset: 0;
+    display: none;
+    object-fit: contain;
+    background: #07070f;
+    z-index: 4;
+  }
+  #tv-preview-poster.visible { display: block; }
   .static-overlay {
     position: absolute;
     inset: 0;
@@ -4192,6 +4203,9 @@
            channel loads; this tells it there is nothing to draw. -->
       <video id="plex-video" autoplay muted playsinline webkit-playsinline poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
 
+      <!-- TV: the focused channel's poster fills the video area while its stream spins up (shown by JS on the TV build only). -->
+      <img id="tv-preview-poster" alt="">
+
       <!-- The weather channel (CH 299): drawn by the page, over the video. See WEATHER CHANNEL in the script. -->
       <canvas id="weather-screen" width="1920" height="1080" role="img" aria-label="Local weather: current conditions, today's forecast, the 5-day forecast and radar"></canvas>
       <div id="weather-actions"><button class="nx-btn" type="button" onclick="wxOpenSettings()">SET LOCATION</button></div>
@@ -7233,11 +7247,14 @@
 
     // Try to play video if we have Plex data
     if (ch.weather) {
+      hidePreviewPoster();
       startWeatherScreen(ch);
     } else if (plexConnected && now.ratingKey) {
+      showPreviewPoster(now);   // poster placeholder until the stream paints its first frame
       playCurrentItem(now, ch);
       display.classList.remove('active');
     } else {
+      hidePreviewPoster();
       // Demo mode: show text display
       display.classList.add('active');
       document.getElementById('display-title').textContent = now.title.toUpperCase();
@@ -8477,6 +8494,7 @@
   // instantly above, at no cost; only the video waits.
   function schedulePreviewTune() {
     if (!window.tizen) return;                                   // TV only; web is unchanged
+    prefetchNeighborPosters();                                   // warm the posters just above/below so the placeholder paints instantly
     if (previewTuneTimer) { clearTimeout(previewTuneTimer); previewTuneTimer = null; }
     if (guidePromoKey || guideStripeMode || isVideoFullscreen()) return;
     const ch = getEnabledChannels()[guideFocusIndex];
@@ -8487,6 +8505,46 @@
       if (!c || c.id === currentChannel || guidePromoKey || guideStripeMode || isVideoFullscreen()) return;
       switchChannel(c.id, false);                                // byViewer=false: don't remember as last channel
     }, PREVIEW_TUNE_DELAY_MS);
+  }
+
+  // While a channel's stream spins up (~1s), fill the video area with its poster instead of a
+  // black frame so switching feels instant. Hidden as soon as the <video> actually plays, with a
+  // safety timeout so it can never stick. TV only. The video teardown does not touch this element.
+  function showPreviewPoster(item) {
+    if (!window.tizen) return;
+    const el = document.getElementById('tv-preview-poster');
+    if (!el) return;
+    const urls = (typeof infoPosterUrls === 'function') ? infoPosterUrls(item) : [];
+    if (!urls.length) { hidePreviewPoster(); return; }
+    let i = 0;
+    el.onerror = () => { i++; if (i < urls.length) el.src = urls[i]; };  // season -> show -> episode fallbacks
+    el.src = urls[0];
+    el.classList.add('visible');
+    const video = document.getElementById('plex-video');
+    const hide = () => hidePreviewPoster();
+    ['playing', 'loadeddata', 'canplay'].forEach(ev => video.addEventListener(ev, hide, { once: true }));
+    clearTimeout(showPreviewPoster._t);
+    showPreviewPoster._t = setTimeout(hide, 6000);
+  }
+
+  function hidePreviewPoster() {
+    const el = document.getElementById('tv-preview-poster');
+    if (el) { el.classList.remove('visible'); el.onerror = null; }
+  }
+
+  // Preload the posters of the channels just above and below the highlight, so scrolling that way
+  // finds the placeholder already cached. Images only — a second *video* can't be preloaded on the
+  // TV (one hardware decoder), so this warms the still, not the stream.
+  function prefetchNeighborPosters() {
+    if (!window.tizen || typeof infoPosterUrls !== 'function') return;
+    const chans = getEnabledChannels();
+    for (const d of [-1, 1]) {
+      const n = chans[guideFocusIndex + d];
+      const item = n && n.schedule && n.schedule[0];
+      if (!item) continue;
+      const u = infoPosterUrls(item)[0];
+      if (u) { const img = new Image(); img.src = u; }
+    }
   }
 
   // ══════════════════════════════════════
