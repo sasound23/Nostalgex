@@ -7156,7 +7156,7 @@
   // forcing a lower res made the server transcode, which took ~4-5s of black to start.
   // Debounced in schedulePreviewTune(); a real tune (Select / channel up-down) is immediate.
   let previewTuneTimer = null;
-  const PREVIEW_TUNE_DELAY_MS = 350;   // settle before a preview tunes; lower = snappier, but fast scrolling fires more tunes
+  const PREVIEW_TUNE_DELAY_MS = 150;   // settle before a preview tunes; lower = snappier, but fast scrolling fires more tunes
 
   function switchChannel(channelId, byViewer) {
     const ch = CHANNELS.find(c => c.id === channelId);
@@ -7784,7 +7784,14 @@
 
     if (isHLS && Hls.isSupported()) {
       hlsInstance = new Hls({
-        maxBufferLength: 30,
+        // Start as fast as possible: prefetch the first fragment during manifest parse and skip
+        // the initial bandwidth probe, so the first frame paints sooner. A small start buffer
+        // commits to playback quickly; it can grow to maxMaxBufferLength once playing. (If this
+        // ever stutters mid-stream on a slow network, raise maxBufferLength back toward 30.)
+        maxBufferLength: 6,
+        maxMaxBufferLength: 30,
+        startFragPrefetch: true,
+        testBandwidth: false,
         startPosition: item.offsetSeconds || 0,
       });
       hlsInstance.loadSource(streamUrl);
