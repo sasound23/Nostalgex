@@ -3,7 +3,83 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Nostalgex</title>
+<script>
+  /* Tizen TV (sideloaded Frame build) first-run defaults, set BEFORE the tuner reads
+     them. Retro CRT mode forces the video to 4:3 + object-fit:cover with an infinite
+     flicker animation, which the TV's hardware video plane mishandles (wrong proportion,
+     oscillation); and a TV app should start with sound. Only set when unset, so the
+     viewer's own later toggle always wins. No-op in a normal browser (guarded by tizen). */
+  (function () {
+    if (!window.tizen) return;
+    document.documentElement.classList.add('tizen-tv');
+    try {
+      if (localStorage.getItem('plex90_retro_mode') === null) localStorage.setItem('plex90_retro_mode', 'false');
+      if (localStorage.getItem('plex90_sound_on') === null) localStorage.setItem('plex90_sound_on', 'true');
+    } catch (e) {}
+  })();
+</script>
+<title>Sam's TV Guide</title>
+<style id="tv-skin">
+  /* Sam's TV Guide - sideloaded Frame build: rename, de-brand, de-clutter. Scoped to the
+     TV via html.tizen-tv so a normal browser (the upstream web build) is untouched. */
+  .tv-wordmark, .tv-gear { display: none; }
+  html.tizen-tv .player-logo { display: flex; align-items: center; gap: 12px; }
+  html.tizen-tv .brand-logo { display: none; }
+  html.tizen-tv .tv-wordmark {
+    display: inline-flex; align-items: center;
+    font-family: 'VT323', 'Press Start 2P', monospace;
+    font-size: 36px; letter-spacing: 1px; color: #ffd700;
+    text-shadow: 0 0 14px rgba(255,215,0,0.45); line-height: 1; white-space: nowrap;
+  }
+  html.tizen-tv .tv-gear {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 42px; height: 42px; padding: 0;
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,215,0,0.45);
+    border-radius: 8px; color: #ffd700; font-size: 24px; line-height: 1; cursor: pointer;
+  }
+  /* Middle options column, runtime bar, Up Next, and the coffee button - all off on the TV. */
+  html.tizen-tv .v-toolbar,
+  html.tizen-tv .info-progress-wrap,
+  html.tizen-tv #info-upnext,
+  html.tizen-tv .v-coffee { display: none !important; }
+  /* Settings panel: hide the branded SUPPORT rail/tab and the Buy-Me-a-Coffee footer. */
+  html.tizen-tv #rail-support,
+  html.tizen-tv #tab-support,
+  html.tizen-tv .config-footer-hint { display: none !important; }
+  /* The SETTINGS row in the guide gets the same full cyan highlight a channel row gets when focused,
+     so it's clearly "selected" (the default focus styling targets channel-only children it lacks). */
+  /* This TV's Chromium 85 has no color-mix(): any declaration using it is dropped entirely. The
+     stock .grid-row.focused highlight is built on color-mix (its background and glow), so on a promo
+     row -- which has no program cell to fall back on the way channel rows do -- it renders as nothing.
+     Give the focused SETTINGS row a solid cyan fill + ring so it clearly reads as selected. */
+  html.tizen-tv #grid-body .grid-row--promo.focused {
+    background: rgba(0, 196, 255, 0.22) !important;
+    box-shadow: inset 8px 0 0 #00C4FF, inset 0 0 0 3px #00C4FF, 0 0 14px rgba(0, 196, 255, 0.5) !important;
+  }
+  html.tizen-tv .grid-row--promo.focused .grid-promo-content,
+  html.tizen-tv .grid-row--promo.focused .grid-promo-eyebrow,
+  html.tizen-tv .grid-row--promo.focused .grid-promo-text,
+  html.tizen-tv .grid-row--promo.focused .grid-promo-arrow { color: #fff !important; }
+  /* Overscan safe-area: the Frame crops the outer edges of the panel. Measured: the wordmark sat at
+     y=42 and the Settings panel header at y=8 -- both inside the crop. Push the wordmark/gear in from
+     the top-left, and push the whole Settings panel down so its header and CLOSE button are visible. */
+  html.tizen-tv .player-logo { top: 64px; left: 56px; }
+  html.tizen-tv .config-overlay { justify-content: flex-start; padding-top: 56px; box-sizing: border-box; }
+  /* The CLOSE button is absolutely placed at the panel's top-right (y=20), still inside the crop. */
+  html.tizen-tv .config-close { top: 60px !important; }
+  /* Guide layout: cap the player screen to the viewport so the preview stays a fixed top half and the
+     guide scrolls INSIDE its own half. Without this the screen grew to ~1350px (tall info panel + full
+     guide) and overflowed 1080, so navigating down scrolled the whole page and dragged the wordmark and
+     preview off the top -- and the preview size drifted, being 50% of a variable-height parent. Verified
+     on-device: top stays put, grid-body scrolls internally. */
+  html.tizen-tv .player-screen.layout-side { height: 100vh; max-height: 100vh; overflow: hidden; }
+  html.tizen-tv .player-screen.layout-side .video-area { overflow: hidden; }
+  html.tizen-tv .player-screen.layout-side .guide-grid { min-height: 0; }
+  /* Sam reaches Settings from the SETTINGS rows slotted through the guide, so drop the top-corner gear. */
+  html.tizen-tv .tv-gear { display: none; }
+  /* Larger wordmark for the full-screen loading and connect screens (replaces the Nostalgex logo there). */
+  html.tizen-tv .tv-wordmark--big { display: flex; font-size: 56px; }
+</style>
 <!-- Filled in by Vite from VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY (.env.local, or the
      Vercel project env). Left as placeholders when unset, which turns enrichment off.
      The anon key is public by design; row level security on media_enrichments is the
@@ -3898,7 +3974,9 @@
 
   <!-- CORNER LOGO -->
   <div class="player-logo">
-    <img src="./tuner/logo/nostalgex-white.svg" alt="Nostalgex">
+    <img class="brand-logo" src="./tuner/logo/nostalgex-white.svg" alt="Nostalgex">
+    <span class="tv-wordmark">Sam's TV Guide</span>
+    <button class="tv-gear" type="button" onclick="showConfig()" aria-label="Open settings" title="Settings">&#9881;</button>
   </div>
   <!-- The top bar's loading notice (UPDATING LIBRARY, GUIDE READY), between the wordmark and SETTINGS. A phone's own is in its top bar. -->
   <div class="top-notice" id="top-notice" role="status" aria-live="polite" hidden></div>
@@ -4119,7 +4197,8 @@
 
       <!-- Loading library indicator -->
       <div class="loading-library" id="loading-library" style="display: none;">
-        <img class="loading-library-logo" src="./tuner/logo/nostalgex-white.svg" alt="Nostalgex">
+        <img class="loading-library-logo brand-logo" src="./tuner/logo/nostalgex-white.svg" alt="Nostalgex">
+        <span class="tv-wordmark tv-wordmark--big">Sam's TV Guide</span>
         <!-- display:contents on a pointer screen, so the desktop and TV column is
              exactly the flat stack it always was. Touch sizes turn it into one
              card, which is what stops the steps, the status line and the rail
@@ -4216,7 +4295,8 @@
          the choices on the right. Which copy shows follows what is on the right (see .setup-copy). -->
     <div class="plex-brand">
       <div class="plex-logo">
-        <img src="./tuner/logo/nostalgex-white.svg" alt="NOSTALGEX">
+        <img class="brand-logo" src="./tuner/logo/nostalgex-white.svg" alt="NOSTALGEX">
+        <span class="tv-wordmark tv-wordmark--big">Sam's TV Guide</span>
       </div>
       <div class="setup-copy">
         <div class="c-connect"><h1 class="setup-title">CONNECT YOUR LIBRARY</h1><p class="setup-text">Sign in with Plex and Nostalgex turns your library into live channels.</p></div>
@@ -4300,7 +4380,8 @@
          content, Left or Esc comes back. Under 701px wide the rail is replaced by the tab strip. -->
     <nav class="config-rail" id="config-rail" role="tablist" aria-orientation="vertical" aria-label="Settings categories">
       <div class="config-header">
-        <img src="./tuner/logo/nostalgex-white.svg" alt="Nostalgex">
+        <img class="brand-logo" src="./tuner/logo/nostalgex-white.svg" alt="Nostalgex">
+        <span class="tv-wordmark">Sam's TV Guide</span>
       </div>
       <div class="config-rail-title">SETTINGS</div>
       <button class="config-rail-item" type="button" id="rail-support" role="tab" data-tab="support" aria-selected="false" tabindex="-1" onclick="onConfigCategoryClick('support', event)">SUPPORT NOSTALGEX</button>
@@ -6399,7 +6480,7 @@
       if (!row) return;
       const promoType = row.dataset.promo;
       if (promoType === 'email') { window.__openPromoModal && window.__openPromoModal(); return; }
-      if (promoType === 'coffee') { window.open('https://buymeacoffee.com/chadmueller', '_blank', 'noopener'); return; }
+      if (promoType === 'coffee') { showConfig(); return; }
       const channelId = parseInt(row.dataset.channelId);
       if (channelId) {
         // A click or a tap is a press on that row: the cursor, the cyan highlight and the info panel go to it, as Down then Enter
@@ -6818,8 +6899,8 @@
         eyebrow.textContent = 'INFO';
         text.textContent = 'GET NOTIFIED when new channels and features drop';
       } else {
-        eyebrow.textContent = 'SUPPORT';
-        text.textContent = 'BUILT BY ONE PERSON. Support the project and help it keep growing';
+        eyebrow.textContent = 'SETTINGS';
+        text.textContent = 'DISPLAY, SOUND, SLEEP TIMER and channels — press Select to open';
       }
       content.appendChild(dot);
       content.appendChild(eyebrow);
@@ -6928,7 +7009,9 @@
       row.appendChild(progsCol);
       fragment.appendChild(row);
 
-      if (i === promoCoffeeAt) fragment.appendChild(buildPromoRow('coffee'));
+      // TV build: slot a SETTINGS row in after the first channel and after every 8 channels, so one is
+      // always within reach as the lineup grows (Sam reaches Settings from the guide, not a top gear).
+      if (window.tizen ? (i % 8 === 0) : (i === promoCoffeeAt)) fragment.appendChild(buildPromoRow('coffee'));
       // selfhost:strip:start
       if (i === promoEmailAt) fragment.appendChild(buildPromoRow('email'));
       // selfhost:strip:end
@@ -8255,6 +8338,10 @@
       if (idx >= 0) guideFocusIndex = idx;
     }
     updateGuideFocus(wrapped);
+    // Moving the highlight already refreshes the inline preview panel via updateGuideFocus ->
+    // updateInfoPanel() (poster, title, what's on, progress) with no video reload. An earlier
+    // TV-only auto-tune on each settle was removed: it re-tuned the video per row and made the
+    // guide collapse/flash while scrolling (Sam, 2026-12-07). Select (Enter) still tunes.
   }
 
   // ── The programme cursor (NostalgexGuideCursor, the Apple TV's GuideProgramCursor) ──
@@ -10462,7 +10549,9 @@
     { tab: 'bundles', title: 'CHANNELS & BUNDLES', sub: 'Bundles, franchises, collections and the schedule' },
     { tab: 'server',  title: 'SERVERS & ACCOUNTS', sub: 'Libraries, servers, rescan and sign out' },
     { tab: 'help',    title: 'KEYBOARD', sub: 'Every key, and the version' },
-  ];
+  // Sam's TV Guide (TV build): drop the SUPPORT category from the Settings rail entirely, so
+  // the branded tip/coffee section is neither shown nor reachable by remote.
+  ].filter(c => !(window.tizen && c.tab === 'support'));
 
   // Choose a category. The content swaps at once and focus stays where it is, so Up and Down in the
   // rail browse the categories without leaving it. `enter` also moves into the content.
@@ -14476,5 +14565,84 @@
 })();
 </script>
 <!-- selfhost:strip:end -->
+  <!-- ───────────────────────────────────────────────────────────────────────
+       Samsung Tizen remote-control bridge (sideloaded Frame build only).
+       No-op in a normal browser: everything is guarded by window.tizen. It
+       translates the TV's hardware keys onto keys the tuner already handles,
+       so none of the tuner's own navigation code is touched. See tizen/TIZEN.md.
+       To retune a color key, edit COLOR_KEYS below (left = Tizen keyCode).
+       ──────────────────────────────────────────────────────────────────── -->
+  <script>
+  (function () {
+    if (!window.tizen || !tizen.tvinputdevice) return;   // runs only on the TV
+
+    // Hardware keys the app must opt into. Arrows, Enter and Return arrive as
+    // ordinary keyboard events already, so they are not listed here.
+    var REGISTER = ['ChannelUp', 'ChannelDown', 'MediaPlayPause', 'MediaPlay',
+                    'MediaPause', 'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow',
+                    'ColorF3Blue'];
+    REGISTER.forEach(function (name) {
+      try { tizen.tvinputdevice.registerKey(name); } catch (e) {}
+    });
+
+    // Color keys → a tuner shortcut. These four are the only product choice here.
+    var COLOR_KEYS = {
+      403: 'g',   // RED    -> guide overlay
+      404: 'm',   // GREEN  -> mute / unmute
+      405: 'c',   // YELLOW -> subtitles
+      406: 'i'    // BLUE   -> playback info
+    };
+
+    // Dispatch a key the tuner's own keydown handler understands. Synthetic
+    // events carry keyCode 0, so our own capture listener below ignores them
+    // (no recursion) and the tuner's document handler acts on them.
+    function sendKey(k) {
+      document.dispatchEvent(new KeyboardEvent('keydown',
+        { key: k, bubbles: true, cancelable: true }));
+    }
+
+    // Back: let the tuner's Escape handling step up one level. If no handler
+    // consumes it we are at the top level, so leave the app. In a text field,
+    // Back just leaves the field rather than quitting.
+    function goBack() {
+      // In fullscreen, Back drops to the guide — never exits the app.
+      if (document.fullscreenElement) {
+        if (document.exitFullscreen) { document.exitFullscreen().catch(function () {}); }
+        return;
+      }
+      var a = document.activeElement;
+      if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { a.blur(); return; }
+      var esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      var notConsumed = document.dispatchEvent(esc);
+      if (notConsumed) {
+        try { tizen.application.getCurrentApplication().exit(); } catch (e) {}
+      }
+    }
+
+    function togglePlay() {
+      var v = document.querySelector('video');
+      if (!v) return;
+      if (v.paused) { v.play().catch(function () {}); } else { v.pause(); }
+    }
+
+    // Capture phase, so the hardware keys are seen before anything else and the
+    // TV's own tuner never acts on Channel/Play keys.
+    window.addEventListener('keydown', function (e) {
+      switch (e.keyCode) {
+        case 10009: goBack(); break;              // RETURN / Back
+        case 427:   sendKey('ArrowDown'); break;  // Channel Up   -> next channel
+        case 428:   sendKey('ArrowUp'); break;    // Channel Down -> prev channel
+        case 10252:                               // Play / Pause
+        case 415:                                 // Play
+        case 19:    togglePlay(); break;          // Pause
+        default:
+          if (COLOR_KEYS[e.keyCode]) { sendKey(COLOR_KEYS[e.keyCode]); break; }
+          return;   // not one of ours; let it through untouched
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
+  })();
+  </script>
 </body>
 </html>

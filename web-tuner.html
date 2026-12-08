@@ -3,7 +3,32 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Nostalgex Web Tuner: Watch Your Library as Live TV</title>
+<script>
+  /* Tizen TV (sideloaded Frame build) first-run defaults, set BEFORE the tuner reads
+     them. Retro CRT mode forces the video to 4:3 + object-fit:cover with an infinite
+     flicker animation, which the TV's hardware video plane mishandles (wrong proportion,
+     oscillation); and a TV app should start with sound. Only set when unset, so the
+     viewer's own later toggle always wins. No-op in a normal browser (guarded by tizen). */
+  (function () {
+    if (!window.tizen) return;
+    document.documentElement.classList.add('tizen-tv');
+    try {
+      if (localStorage.getItem('plex90_retro_mode') === null) localStorage.setItem('plex90_retro_mode', 'false');
+      if (localStorage.getItem('plex90_sound_on') === null) localStorage.setItem('plex90_sound_on', 'true');
+    } catch (e) {}
+  })();
+</script>
+<title>Sam's TV Guide</title>
+<style id="tv-skin-connect">
+  /* Sam's TV Guide - de-brand the connect screen on the TV only (html.tizen-tv). */
+  .tv-connect-wordmark { display: none; }
+  html.tizen-tv .connect-logo { display: none; }
+  html.tizen-tv .tv-connect-wordmark {
+    display: block; font-family: 'VT323', 'Press Start 2P', monospace;
+    font-size: 54px; letter-spacing: 1px; color: #ffd700;
+    text-shadow: 0 0 16px rgba(255,215,0,0.45); margin: 0 0 8px;
+  }
+</style>
 <!-- selfhost:strip:start -->
 <meta name="description" content="Watch your Plex, Jellyfin or Emby library as live channels with a retro guide in your browser. Free, no account. Jellyfin and Emby need an https address.">
 <meta name="robots" content="index, follow">
@@ -221,8 +246,9 @@
            the three choices on the right. What the tuner is and how it connects lives on the site. -->
       <div class="connect-brand">
       <img class="connect-logo" src="./tuner/logo/nostalgex-white.svg" alt="Nostalgex">
+      <div class="tv-connect-wordmark">Sam's TV Guide</div>
       <h1 class="connect-title">CONNECT YOUR SERVER</h1>
-      <p class="connect-lede">Nostalgex builds a retro channel guide from your own library. Connect Plex, Jellyfin, or Emby to get started.</p>
+      <p class="connect-lede">Connect Plex, Jellyfin, or Emby to build your channel guide from your own library.</p>
       </div>
 
       <!-- The sign-in, screen by screen, as on Apple TV (nostalgex-internal SIGNIN-FLOW.md).
@@ -953,5 +979,84 @@
   });
 </script>
 
+  <!-- ───────────────────────────────────────────────────────────────────────
+       Samsung Tizen remote-control bridge (sideloaded Frame build only).
+       No-op in a normal browser: everything is guarded by window.tizen. It
+       translates the TV's hardware keys onto keys the tuner already handles,
+       so none of the tuner's own navigation code is touched. See tizen/TIZEN.md.
+       To retune a color key, edit COLOR_KEYS below (left = Tizen keyCode).
+       ──────────────────────────────────────────────────────────────────── -->
+  <script>
+  (function () {
+    if (!window.tizen || !tizen.tvinputdevice) return;   // runs only on the TV
+
+    // Hardware keys the app must opt into. Arrows, Enter and Return arrive as
+    // ordinary keyboard events already, so they are not listed here.
+    var REGISTER = ['ChannelUp', 'ChannelDown', 'MediaPlayPause', 'MediaPlay',
+                    'MediaPause', 'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow',
+                    'ColorF3Blue'];
+    REGISTER.forEach(function (name) {
+      try { tizen.tvinputdevice.registerKey(name); } catch (e) {}
+    });
+
+    // Color keys → a tuner shortcut. These four are the only product choice here.
+    var COLOR_KEYS = {
+      403: 'g',   // RED    -> guide overlay
+      404: 'm',   // GREEN  -> mute / unmute
+      405: 'c',   // YELLOW -> subtitles
+      406: 'i'    // BLUE   -> playback info
+    };
+
+    // Dispatch a key the tuner's own keydown handler understands. Synthetic
+    // events carry keyCode 0, so our own capture listener below ignores them
+    // (no recursion) and the tuner's document handler acts on them.
+    function sendKey(k) {
+      document.dispatchEvent(new KeyboardEvent('keydown',
+        { key: k, bubbles: true, cancelable: true }));
+    }
+
+    // Back: let the tuner's Escape handling step up one level. If no handler
+    // consumes it we are at the top level, so leave the app. In a text field,
+    // Back just leaves the field rather than quitting.
+    function goBack() {
+      // In fullscreen, Back drops to the guide — never exits the app.
+      if (document.fullscreenElement) {
+        if (document.exitFullscreen) { document.exitFullscreen().catch(function () {}); }
+        return;
+      }
+      var a = document.activeElement;
+      if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { a.blur(); return; }
+      var esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      var notConsumed = document.dispatchEvent(esc);
+      if (notConsumed) {
+        try { tizen.application.getCurrentApplication().exit(); } catch (e) {}
+      }
+    }
+
+    function togglePlay() {
+      var v = document.querySelector('video');
+      if (!v) return;
+      if (v.paused) { v.play().catch(function () {}); } else { v.pause(); }
+    }
+
+    // Capture phase, so the hardware keys are seen before anything else and the
+    // TV's own tuner never acts on Channel/Play keys.
+    window.addEventListener('keydown', function (e) {
+      switch (e.keyCode) {
+        case 10009: goBack(); break;              // RETURN / Back
+        case 427:   sendKey('ArrowDown'); break;  // Channel Up   -> next channel
+        case 428:   sendKey('ArrowUp'); break;    // Channel Down -> prev channel
+        case 10252:                               // Play / Pause
+        case 415:                                 // Play
+        case 19:    togglePlay(); break;          // Pause
+        default:
+          if (COLOR_KEYS[e.keyCode]) { sendKey(COLOR_KEYS[e.keyCode]); break; }
+          return;   // not one of ours; let it through untouched
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
+  })();
+  </script>
 </body>
 </html>

@@ -129,7 +129,7 @@
   "bundles": [
     {
       "id": "nostalgex",
-      "name": "NOSTALGEX",
+      "name": "RETRO",
       "description": "The 80s and 90s. All retro, all the time",
       "channelIDs": [
         1,
@@ -405,7 +405,7 @@
     },
     {
       "id": 3,
-      "name": "NOSTALGEX LOL",
+      "name": "LOL",
       "colorHex": "#F1C40F",
       "category": "nostalgex",
       "minItems": 3,
@@ -1056,7 +1056,7 @@
     {
       "id": 408,
       "number": 183,
-      "name": "NOSTALGEX HORROR",
+      "name": "HORROR",
       "colorHex": "#8E44AD",
       "category": "seasonal",
       "minItems": 3,
@@ -4331,7 +4331,7 @@
     {
       "id": 411,
       "number": 193,
-      "name": "NOSTALGEX CHRISTMAS",
+      "name": "CHRISTMAS",
       "colorHex": "#E74C3C",
       "category": "seasonal",
       "minItems": 3,
