@@ -79,6 +79,9 @@
   html.tizen-tv .tv-gear { display: none; }
   /* Larger wordmark for the full-screen loading and connect screens (replaces the Nostalgex logo there). */
   html.tizen-tv .tv-wordmark--big { display: flex; font-size: 56px; }
+  /* Preview panel: drop the "CH 05 - NAME" line (the channel shows in the grid below) and the star rating. */
+  html.tizen-tv #info-channel-tag { display: none; }
+  html.tizen-tv .info-rating { display: none; }
 </style>
 <!-- Filled in by Vite from VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY (.env.local, or the
      Vercel project env). Left as placeholders when unset, which turns enrichment off.
@@ -2100,10 +2103,10 @@
   }
   .grid-promo-text { overflow: hidden; text-overflow: ellipsis; }
   .grid-promo-arrow { opacity: 0.85; flex-shrink: 0; }
-  .grid-row--promo[data-promo="email"] .grid-promo-content { color: rgba(0,196,255,0.9); }
-  .grid-row--promo[data-promo="email"] .grid-promo-dot { background: #00C4FF; box-shadow: 0 0 6px #00C4FF; }
-  .grid-row--promo[data-promo="coffee"] .grid-promo-content { color: rgba(255,230,0,0.9); }
-  .grid-row--promo[data-promo="coffee"] .grid-promo-dot { background: #FFE500; box-shadow: 0 0 6px #FFE500; }
+  .grid-row--promo[data-promo-type="email"] .grid-promo-content { color: rgba(0,196,255,0.9); }
+  .grid-row--promo[data-promo-type="email"] .grid-promo-dot { background: #00C4FF; box-shadow: 0 0 6px #00C4FF; }
+  .grid-row--promo[data-promo-type="coffee"] .grid-promo-content { color: rgba(255,230,0,0.9); }
+  .grid-row--promo[data-promo-type="coffee"] .grid-promo-dot { background: #FFE500; box-shadow: 0 0 6px #FFE500; }
   /* Seasonal invitation: one channel row tall, outlined, nothing else in the grid changes */
   .grid-row--seasonal {
     height: 64px;
@@ -6478,7 +6481,7 @@
     document.getElementById('grid-body').addEventListener('click', (e) => {
       const row = e.target.closest('.grid-row');
       if (!row) return;
-      const promoType = row.dataset.promo;
+      const promoType = row.dataset.promoType || row.dataset.promo;
       if (promoType === 'email') { window.__openPromoModal && window.__openPromoModal(); return; }
       if (promoType === 'coffee') { showConfig(); return; }
       const channelId = parseInt(row.dataset.channelId);
@@ -6843,6 +6846,7 @@
       const row = document.createElement('div');
       row.className = 'grid-row grid-row--promo grid-row--seasonal';
       row.dataset.promo = 'seasonal';
+      row.dataset.promoType = 'seasonal';
       if (guideVisible && guidePromoKey === 'seasonal') row.classList.add('focused');
       const content = document.createElement('div');
       content.className = 'grid-promo-content';
@@ -6879,11 +6883,12 @@
     const promoEmailIdx = total >= 20 ? Math.floor(total * 0.85) - 1 : -1;
     const promoEmailAt = promoEmailIdx !== promoCoffeeAt ? promoEmailIdx : -1;
 
-    function buildPromoRow(type) {
+    function buildPromoRow(type, key) {
       const row = document.createElement('div');
       row.className = 'grid-row grid-row--promo';
-      row.dataset.promo = type;
-      if (guideVisible && guidePromoKey === type) row.classList.add('focused');
+      row.dataset.promo = key;         // unique per instance: focus lands on exactly one row
+      row.dataset.promoType = type;    // what it does and its colour (coffee = SETTINGS, email = INFO)
+      if (guideVisible && guidePromoKey === key) row.classList.add('focused');
       const content = document.createElement('div');
       content.className = 'grid-promo-content';
       const dot = document.createElement('div');
@@ -7011,9 +7016,9 @@
 
       // TV build: slot a SETTINGS row in after the first channel and after every 8 channels, so one is
       // always within reach as the lineup grows (Sam reaches Settings from the guide, not a top gear).
-      if (window.tizen ? (i % 8 === 0) : (i === promoCoffeeAt)) fragment.appendChild(buildPromoRow('coffee'));
+      if (window.tizen ? (i % 8 === 0) : (i === promoCoffeeAt)) fragment.appendChild(buildPromoRow('coffee', 'coffee-' + i));
       // selfhost:strip:start
-      if (i === promoEmailAt) fragment.appendChild(buildPromoRow('email'));
+      if (i === promoEmailAt) fragment.appendChild(buildPromoRow('email', 'email-' + i));
       // selfhost:strip:end
     });
     gridBody.appendChild(fragment);
@@ -7142,25 +7147,18 @@
   // `byViewer` is true for a tune the viewer made (a pick in the guide, channel up or down, a number key).
   // Only those are remembered for OPEN ON LAST CHANNEL; the page's own (the first channel after a load, the
   // fallback when a package goes) are not, so they never replace the channel the viewer was last on.
-  // Scroll-preview tuning (TV): the focused channel auto-tunes after a short settle, at low
-  // res, so browsing the guide shows moving video without thrashing the HW decoder. A real
-  // tune (Select / channel up-down / autostart) carries no previewQuality and plays at the
-  // viewer's chosen STREAM QUALITY.
+  // Scroll-preview tuning (TV): the focused channel auto-tunes after a short settle so browsing
+  // the guide shows moving video, without the per-row reload that caused the scroll flash. The
+  // preview tunes at the viewer's normal STREAM QUALITY so it direct-plays and starts fast —
+  // forcing a lower res made the server transcode, which took ~4-5s of black to start.
+  // Debounced in schedulePreviewTune(); a real tune (Select / channel up-down) is immediate.
   let previewTuneTimer = null;
-  let activePreviewQuality = null;    // 'low' while the channel now on screen is a scroll-preview
-  let currentTuneIsPreview = false;   // the channel now on screen was tuned as a preview
   const PREVIEW_TUNE_DELAY_MS = 500;
 
-  function switchChannel(channelId, byViewer, previewQuality) {
+  function switchChannel(channelId, byViewer) {
     const ch = CHANNELS.find(c => c.id === channelId);
     if (!ch || !ch.enabled) return;
     if (currentChannel === channelId) return;
-
-    // Low res for a scroll-preview, the viewer's quality for a real tune. effectiveQualityFor()
-    // reads this while the stream URL is built (async), so it is set here, synchronously, on
-    // every tune. A real tune passes no previewQuality, so it always resets to full quality.
-    activePreviewQuality = previewQuality === 'low' ? 'low' : null;
-    currentTuneIsPreview = activePreviewQuality === 'low';
 
     if (!ch.weather) hideWeatherScreen();
     clearVideoError();
@@ -7283,9 +7281,9 @@
   // The quality a program is asked for: the viewer's STREAM QUALITY, except on the one retry capped at 1080p that follows a server
   // stream that failed or starved (the Apple TV's ladder, scripts/nostalgex-playback-recovery.js): then HIGH when the viewer set no ceiling.
   function effectiveQualityFor(item) {
-    // A scroll-preview forces LOW; otherwise the viewer's saved STREAM QUALITY. The capped
-    // retry after a failed/starved server stream still asks for HIGH when no ceiling is set.
-    const current = activePreviewQuality || NostalgexStreamQuality.current();
+    // The viewer's saved STREAM QUALITY. The capped retry after a failed/starved server stream
+    // still asks for HIGH when no ceiling is set.
+    const current = NostalgexStreamQuality.current();
     return item && item._cappedRetry && !NostalgexStreamQuality.isCapped(current) ? 'high' : current;
   }
 
@@ -8470,10 +8468,10 @@
   }
 
   // TV only: once the highlight has settled on a different channel for PREVIEW_TUNE_DELAY_MS,
-  // tune it as a low-res preview so the inline video follows what you are browsing. Debounced
-  // on every focus move so scrolling fast through rows never fires a tune per row — that
-  // per-row video reload was the scroll flash we removed on 2026-12-07. The info panel
-  // (poster/title) already updated instantly above, at no cost; only the video waits.
+  // tune it so the inline video follows what you are browsing. Debounced on every focus move so
+  // scrolling fast through rows never fires a tune per row — that per-row video reload was the
+  // scroll flash we removed on 2026-12-07. The info panel (poster/title) already updated
+  // instantly above, at no cost; only the video waits.
   function schedulePreviewTune() {
     if (!window.tizen) return;                                   // TV only; web is unchanged
     if (previewTuneTimer) { clearTimeout(previewTuneTimer); previewTuneTimer = null; }
@@ -8484,7 +8482,7 @@
       previewTuneTimer = null;
       const c = getEnabledChannels()[guideFocusIndex];           // re-read: focus may have moved
       if (!c || c.id === currentChannel || guidePromoKey || guideStripeMode || isVideoFullscreen()) return;
-      switchChannel(c.id, false, 'low');                         // byViewer=false: don't remember as last channel
+      switchChannel(c.id, false);                                // byViewer=false: don't remember as last channel
     }, PREVIEW_TUNE_DELAY_MS);
   }
 
@@ -9469,9 +9467,9 @@
   // the background goes through here, so a library refresh never restarts playback.
   function tuneFromGuide(channelId) {
     resetGuideCursor();
-    if (previewTuneTimer) { clearTimeout(previewTuneTimer); previewTuneTimer = null; }
+    if (previewTuneTimer) { clearTimeout(previewTuneTimer); previewTuneTimer = null; }  // cancel a pending scroll-preview
     if (sleepStoppedPlayback && channelId === currentChannel) currentChannel = null;
-    switchChannel(channelId, true);   // no previewQuality: a real tune at full STREAM QUALITY
+    switchChannel(channelId, true);
   }
 
   /* ══════════════════════════════════════
@@ -14135,16 +14133,7 @@
         // Enter on a row tunes it; Enter on the row that is already playing goes full screen. Either way the cursor is back on the live
         // programme (the Apple TV resets it before both).
         resetGuideCursor();
-        if (ch && ch.id === currentChannel && !sleepStoppedPlayback && !isVideoFullscreen()) {
-          // Select on the channel that's playing goes fullscreen. If it's only a low-res
-          // scroll-preview, re-tune it at full quality first so fullscreen isn't 480p blown up.
-          if (currentTuneIsPreview) {
-            if (previewTuneTimer) { clearTimeout(previewTuneTimer); previewTuneTimer = null; }
-            currentChannel = null;        // force switchChannel past its same-channel guard
-            switchChannel(ch.id, true);
-          }
-          toggleFullscreen();
-        }
+        if (ch && ch.id === currentChannel && !sleepStoppedPlayback && !isVideoFullscreen()) toggleFullscreen();
         else if (ch) tuneFromGuide(ch.id);
         e.preventDefault();
         return;
