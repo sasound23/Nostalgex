@@ -82,6 +82,9 @@
   /* Preview panel: drop the "CH 05 - NAME" line (the channel shows in the grid below) and the star rating. */
   html.tizen-tv #info-channel-tag { display: none; }
   html.tizen-tv .info-rating { display: none; }
+  /* With the tag and stars gone there's room: bigger poster and a longer synopsis before it clips. */
+  html.tizen-tv { --info-poster: 165; }
+  html.tizen-tv .info-description { -webkit-line-clamp: 6; margin-bottom: calc(10 * var(--pt)); }
 </style>
 <!-- Filled in by Vite from VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY (.env.local, or the
      Vercel project env). Left as placeholders when unset, which turns enrichment off.
@@ -7153,7 +7156,7 @@
   // forcing a lower res made the server transcode, which took ~4-5s of black to start.
   // Debounced in schedulePreviewTune(); a real tune (Select / channel up-down) is immediate.
   let previewTuneTimer = null;
-  const PREVIEW_TUNE_DELAY_MS = 500;
+  const PREVIEW_TUNE_DELAY_MS = 350;   // settle before a preview tunes; lower = snappier, but fast scrolling fires more tunes
 
   function switchChannel(channelId, byViewer) {
     const ch = CHANNELS.find(c => c.id === channelId);
