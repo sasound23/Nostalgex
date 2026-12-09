@@ -84,12 +84,100 @@
   html.tizen-tv .tv-gear { display: none; }
   /* Larger wordmark for the full-screen loading and connect screens (replaces the Nostalgex logo there). */
   html.tizen-tv .tv-wordmark--big { display: flex; font-size: 56px; }
-  /* Preview panel: drop the "CH 05 - NAME" line (the channel shows in the grid below) and the star rating. */
-  html.tizen-tv #info-channel-tag { display: none; }
+  /* Preview panel: show the full channel name as its own line between the wordmark and the
+     poster (Sam 2026-12-08). The fixed corner wordmark sits at the top-left, so push the line
+     down clear of it, with room below before the poster/title. Drop only the star rating. */
+  html.tizen-tv #info-channel-tag {
+    display: block;
+    font-family: var(--guide-font-display), var(--guide-font), monospace;
+    font-size: 30px; letter-spacing: 0.03em; line-height: 1.15;
+    margin-top: 72px; margin-bottom: 20px; white-space: normal;
+  }
   html.tizen-tv .info-rating { display: none; }
   /* With the tag and stars gone there's room: bigger poster and a longer synopsis before it clips. */
   html.tizen-tv { --info-poster: 165; }
   html.tizen-tv .info-description { -webkit-line-clamp: 6; margin-bottom: calc(10 * var(--pt)); }
+
+  /* ===== Sam's TV Guide reskin: warm navy + amber palette (guide-mockup v6). TV-only and fully
+     reversible -- the web build never sets html.tizen-tv. Solid colors only: this TV's Chromium 85
+     drops any rule using color-mix(), so the stock cyan focus wash/glow already renders as nothing
+     on-device; the focused row below is given a solid amber fill instead. ===== */
+  html.tizen-tv {
+    --bg: #0E1530;              /* warm navy canvas (was near-black #080810) */
+    --yellow: #F5B301;          /* amber accent -> recolors header, time slots, channel-col heading */
+    --cursor-cyan: 245, 179, 1; /* the program-cursor cell goes amber instead of cyan */
+    /* Clean Techno (Sam's pick 2026-12-08): Quantico = display (channel names, brand),
+       Electrolize = body (numbers, titles, times). Faces vendored in tuner/fonts.css. */
+    --guide-font: 'Electrolize';
+    --guide-font-display: 'Quantico';
+    --guide-row-scale: 0.95;   /* bigger rows, fewer on screen (0.74 was stock) */
+  }
+  html.tizen-tv .guide-grid { --guide-scale: var(--guide-row-scale); }
+  html.tizen-tv .grid-program { border-radius: 8px; }
+  html.tizen-tv .grid-row.focused { border-radius: 10px; }
+  /* Amber channel numbers (the mockup's left number column). */
+  html.tizen-tv .grid-ch-num { color: #F5B301; }
+  /* Warm the guide surfaces so the rows read as deep navy rather than black. */
+  html.tizen-tv .grid-header { background: rgba(14,21,48,0.72); border-bottom-color: rgba(245,179,1,0.25); }
+  html.tizen-tv .grid-row:nth-child(odd)  { background: rgba(255,255,255,0.03); }
+  html.tizen-tv .grid-row:nth-child(even) { background: rgba(8,10,26,0.35); }
+  /* Focused row: solid amber fill + accent bar + ring, matching the mockup's lifted amber block.
+     (A solid fill is required -- the base rule's color-mix background is dropped on the TV.) */
+  html.tizen-tv .grid-row.focused {
+    --ch: #F5B301;
+    background: rgba(245,179,1,0.20);
+    box-shadow: inset 8px 0 0 #F5B301, inset 0 0 0 3px #F5B301;
+  }
+  html.tizen-tv .grid-row.focused .grid-program.now-playing { background: rgba(245,179,1,0.42) !important; }
+  /* Clean Techno: display face on channel names + brand, body face on numbers/titles/times. */
+  html.tizen-tv .grid-ch-name { font-family: var(--guide-font-display), var(--guide-font), monospace; }
+  html.tizen-tv .grid-ch-num,
+  html.tizen-tv .grid-program,
+  html.tizen-tv .grid-time-slot { font-family: var(--guide-font), monospace; }
+  html.tizen-tv .tv-wordmark { font-family: var(--guide-font-display), var(--guide-font), monospace; }
+
+  /* ===== Playback controls menu. The Frame One Remote has only a d-pad, OK and Back -- no
+     colour buttons -- so Down opens this bar over the fullscreen video, Left/Right move between
+     Play-Pause / Subtitles / Audio, OK presses one, Up or Back closes. It lives inside
+     #video-container so it paints above fullscreen video (the fullscreen element is that
+     container), and uses solid colours only because this TV's Chromium 85 drops color-mix().
+     TV-only; the web build keeps its own controls. ===== */
+  .tv-controls { display: none; }
+  html.tizen-tv .tv-controls {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    display: flex; flex-direction: column; align-items: center; gap: 22px;
+    padding: 48px 56px 60px;
+    background: linear-gradient(transparent, rgba(8,10,26,0.92));
+    z-index: 40; opacity: 0; visibility: hidden; pointer-events: none;
+    transition: opacity 0.22s, visibility 0s linear 0.22s;
+  }
+  html.tizen-tv .tv-controls.visible {
+    opacity: 1; visibility: visible; pointer-events: auto;
+    transition: opacity 0.22s, visibility 0s;
+  }
+  html.tizen-tv .tv-controls-title {
+    font-family: var(--guide-font-display), monospace; color: #F5B301;
+    font-size: 24px; letter-spacing: 1px;
+  }
+  html.tizen-tv .tv-controls-row { display: flex; gap: 28px; }
+  html.tizen-tv .tvc-btn {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    min-width: 230px; padding: 28px 24px;
+    background: rgba(255,255,255,0.07); border: 2px solid rgba(255,255,255,0.18);
+    border-radius: 16px; color: #e8ecf7; cursor: pointer;
+    font-family: var(--guide-font), monospace;
+  }
+  html.tizen-tv .tvc-btn .tvc-ico { font-size: 40px; line-height: 1; }
+  html.tizen-tv .tvc-btn .tvc-lbl { font-size: 20px; letter-spacing: 0.06em; }
+  html.tizen-tv .tvc-btn--disabled { opacity: 0.45; }
+  html.tizen-tv .tvc-btn.focused {
+    background: rgba(245,179,1,0.22); border-color: #F5B301; color: #fff;
+    box-shadow: 0 0 0 3px #F5B301, 0 0 20px rgba(245,179,1,0.5);
+  }
+  html.tizen-tv .tv-controls-hint {
+    font-family: var(--guide-font), monospace; font-size: 16px;
+    letter-spacing: 0.08em; color: rgba(255,255,255,0.5);
+  }
 </style>
 <!-- Filled in by Vite from VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY (.env.local, or the
      Vercel project env). Left as placeholders when unset, which turns enrichment off.
@@ -4254,6 +4342,27 @@
           <button class="fs-ctl" type="button" data-fs="sound" aria-label="Sound">SOUND <span id="fs-sound-val">OFF</span></button>
           <button class="fs-ctl" type="button" data-fs="exit" aria-label="Exit full screen">EXIT FULL SCREEN</button>
         </div>
+      </div>
+
+      <!-- Playback controls menu (TV): Down opens it over the fullscreen video, d-pad moves
+           between the buttons, OK presses one, Up or Back closes (auto-hides when idle). Inside
+           #video-container so it paints above fullscreen video, like the info overlay. The
+           buttons carry tabindex="-1" and never take real focus: selection is a .focused class,
+           so the global Enter handler never clicks them twice. -->
+      <div class="tv-controls" id="tv-controls" role="dialog" aria-modal="true" aria-label="Playback controls">
+        <div class="tv-controls-title">PLAYBACK</div>
+        <div class="tv-controls-row">
+          <button class="tvc-btn" id="tvc-playpause" type="button" tabindex="-1" aria-label="Play or pause">
+            <span class="tvc-ico" id="tvc-playpause-ico">&#10074;&#10074;</span><span class="tvc-lbl" id="tvc-playpause-lbl">PAUSE</span>
+          </button>
+          <button class="tvc-btn" id="tvc-subs" type="button" tabindex="-1" aria-label="Subtitles">
+            <span class="tvc-ico">CC</span><span class="tvc-lbl" id="tvc-subs-lbl">SUBTITLES OFF</span>
+          </button>
+          <button class="tvc-btn" id="tvc-audio" type="button" tabindex="-1" aria-label="Audio track">
+            <span class="tvc-ico">&#9835;</span><span class="tvc-lbl" id="tvc-audio-lbl">AUDIO</span>
+          </button>
+        </div>
+        <div class="tv-controls-hint">OK SELECT &nbsp;&middot;&nbsp; UP / BACK CLOSE</div>
       </div>
 
       <!-- Clock -->
@@ -8943,6 +9052,7 @@
       if (fsOverlayTimer) clearTimeout(fsOverlayTimer);
       fsOverlayVisible = false;
       document.getElementById('fs-overlay').classList.remove('visible');
+      closeTvControls(); // the controls bar lives inside the video too
     }
   });
 
@@ -13918,6 +14028,108 @@
   }
 
   // ══════════════════════════════════════
+  // PLAYBACK CONTROLS MENU (TV)
+  // Down opens a bar over the fullscreen video with Play-Pause, Subtitles and Audio; Left/Right
+  // move between them, OK presses one, Up or Back closes it, and it auto-hides when idle. The
+  // Frame remote has no colour buttons, so this is the only way to reach these from the couch.
+  // Selection is a .focused class, not real DOM focus, so the global Enter handler below (which
+  // clicks whatever the browser has focused) never fires on these buttons as well.
+  // ══════════════════════════════════════
+  let tvControlsOpen = false;
+  let tvcIndex = 0;
+  let tvcHideTimer = null;
+  const TVC_IDS = ['tvc-playpause', 'tvc-subs', 'tvc-audio'];
+
+  function tvcArmHide() {
+    if (tvcHideTimer) clearTimeout(tvcHideTimer);
+    tvcHideTimer = setTimeout(closeTvControls, 6000);
+  }
+  function tvcRefreshLabels() {
+    const v = document.getElementById('plex-video');
+    const ppIco = document.getElementById('tvc-playpause-ico');
+    const ppLbl = document.getElementById('tvc-playpause-lbl');
+    if (ppIco && ppLbl) {
+      const paused = !v || v.paused;
+      ppIco.innerHTML = paused ? '&#9654;' : '&#10074;&#10074;';
+      ppLbl.textContent = paused ? 'PLAY' : 'PAUSE';
+    }
+    const subsLbl = document.getElementById('tvc-subs-lbl');
+    if (subsLbl) subsLbl.textContent = subtitlesEnabled ? 'SUBTITLES ON' : 'SUBTITLES OFF';
+    const audioLbl = document.getElementById('tvc-audio-lbl');
+    const audioBtn = document.getElementById('tvc-audio');
+    if (audioLbl && audioBtn) {
+      const streams = (currentPlayingItem && currentPlayingItem.audioStreams) || [];
+      if (streams.length > 1) {
+        const cur = currentAudioStream();
+        const name = cur ? String(cur.title || cur.lang || 'Audio') : 'Audio';
+        audioLbl.textContent = name.toUpperCase();
+        audioBtn.classList.remove('tvc-btn--disabled');
+      } else {
+        const only = streams[0];
+        audioLbl.textContent = only ? String(only.title || only.lang || 'Audio').toUpperCase() : 'NO TRACKS';
+        audioBtn.classList.add('tvc-btn--disabled');
+      }
+    }
+  }
+  function tvcPaint() {
+    TVC_IDS.forEach((id, i) => {
+      const b = document.getElementById(id);
+      if (b) b.classList.toggle('focused', tvControlsOpen && i === tvcIndex);
+    });
+  }
+  function openTvControls() {
+    const el = document.getElementById('tv-controls');
+    if (!el) return;
+    tvControlsOpen = true;
+    tvcIndex = 0;
+    tvcRefreshLabels();
+    tvcPaint();
+    el.classList.add('visible');
+    tvcArmHide();
+  }
+  function closeTvControls() {
+    if (tvcHideTimer) { clearTimeout(tvcHideTimer); tvcHideTimer = null; }
+    tvControlsOpen = false;
+    const el = document.getElementById('tv-controls');
+    if (el) el.classList.remove('visible');
+    tvcPaint();
+  }
+  function tvcMove(dir) {
+    tvcIndex = (tvcIndex + dir + TVC_IDS.length) % TVC_IDS.length;
+    tvcPaint();
+    tvcArmHide();
+  }
+  function tvcToast(msg) {
+    const toast = document.getElementById('retro-toast');
+    if (!toast) return;
+    toast.textContent = msg;
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 1400);
+  }
+  function tvcCycleAudio() {
+    const item = currentPlayingItem;
+    const streams = (item && item.audioStreams) || [];
+    if (streams.length < 2) { tvcToast('ONLY ONE AUDIO TRACK'); return; }
+    const cur = currentAudioStream();
+    const at = cur ? streams.findIndex(s => s.index === cur.index) : -1;
+    const next = streams[(at + 1 + streams.length) % streams.length];
+    if (next) chooseTrack('audio', String(next.index)); // restarts the stream with the new track
+  }
+  function tvcActivate() {
+    const id = TVC_IDS[tvcIndex];
+    if (id === 'tvc-playpause') {
+      const v = document.getElementById('plex-video');
+      if (v) { if (v.paused) v.play().catch(() => {}); else v.pause(); }
+    } else if (id === 'tvc-subs') {
+      toggleSubtitles();
+    } else if (id === 'tvc-audio') {
+      tvcCycleAudio();
+    }
+    setTimeout(tvcRefreshLabels, 300);
+    tvcArmHide();
+  }
+
+  // ══════════════════════════════════════
   // KEYBOARD NAVIGATION
   // ══════════════════════════════════════
   document.addEventListener('keydown', (e) => {
@@ -14204,6 +14416,17 @@
     }
 
     // Player mode
+
+    // Playback controls menu open: the d-pad drives it and nothing else gets the keys.
+    if (tvControlsOpen) {
+      if (key === 'ArrowLeft') { tvcMove(-1); }
+      else if (key === 'ArrowRight') { tvcMove(1); }
+      else if (key === 'Enter' || key === ' ') { tvcActivate(); }
+      else { closeTvControls(); } // Up, Down, Back/Escape, anything else closes it
+      e.preventDefault();
+      return;
+    }
+
     if (key === 'g' || key === 'G') {
       toggleFsOverlay();
       e.preventDefault();
@@ -14220,7 +14443,7 @@
       return;
     }
     if (key === 'ArrowDown') {
-      nextChannel();
+      openTvControls(); // Down opens the controls bar; channel changing stays on Up / Left / Right
       e.preventDefault();
       return;
     }

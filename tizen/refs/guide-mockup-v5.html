@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sam's TV Guide — v5 time grid</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background:#15161a; color:#e8e9ee;
+    font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    padding:28px clamp(12px,3vw,48px) 56px; display:flex; flex-direction:column; gap:14px; align-items:center;
+  }
+  .head { max-width:1180px; width:100%; }
+  .head h1 { font-size:22px; font-weight:800; }
+  .head p { color:#9aa0ad; font-size:14px; margin-top:5px; line-height:1.5; }
+
+  .tv {
+    container-type:inline-size; aspect-ratio:16/9; width:100%; max-width:1180px;
+    border-radius:10px; overflow:hidden; position:relative;
+    background:#0E1530; box-shadow:0 12px 44px rgba(0,0,0,.5); border:1px solid rgba(255,255,255,.06);
+  }
+  .safe { position:absolute; inset:2.6cqw 2.4cqw; display:flex; flex-direction:column; }
+
+  /* --- geometry shared by header + rows so columns line up --- */
+  :root { }
+  .tv { --numW: 6cqw; --nameW: 11cqw; }
+
+  .topbar { display:flex; justify-content:space-between; align-items:baseline; }
+  .wordmark { font-size:2.6cqw; font-weight:800; letter-spacing:.14em; color:#F2F3F7; }
+  .wordmark b { color:#F5B301; }
+  .clockwrap { text-align:right; }
+  .clock { font-size:1.9cqw; color:#F2F3F7; font-variant-numeric:tabular-nums; }
+  .date { font-size:1.1cqw; color:#9AA3C0; }
+
+  /* detail banner */
+  .detail { display:flex; gap:1.6cqw; margin-top:1.3cqw; height:19cqw; }
+  .detail .info { flex:1; background:linear-gradient(120deg,#1C2550 0%,#0E1530 100%);
+    border-radius:1cqw; padding:1.4cqw 1.8cqw; display:flex; flex-direction:column; justify-content:center; }
+  .detail .info .t { font-size:3cqw; font-weight:800; color:#F5B301; line-height:1.04; }
+  .detail .info .time { font-size:1.5cqw; color:#F2F3F7; margin-top:.5cqw; }
+  .detail .info .cat { font-size:1.2cqw; color:#9AA3C0; margin-top:.15cqw; letter-spacing:.05em; }
+  .detail .info .desc { font-size:1.4cqw; color:#dfe3ef; margin-top:.7cqw; line-height:1.35; max-width:46cqw; }
+  .detail .promo { width:30cqw; border-radius:1cqw; position:relative; overflow:hidden;
+    background: radial-gradient(90% 80% at 70% 30%, #3A4A86 0%, rgba(0,0,0,0) 55%), linear-gradient(135deg,#243069 0%,#0C1330 100%);
+    border:1px dashed rgba(255,255,255,.14); display:flex; align-items:center; justify-content:center; }
+  .detail .promo .ph { font-size:1.2cqw; color:#8893b5; letter-spacing:.08em; text-align:center; }
+  .detail .promo .badge { position:absolute; left:1cqw; top:1cqw; font-size:1.1cqw; font-weight:700; letter-spacing:.1em; color:#F5B301; }
+
+  /* time header */
+  .thead { display:flex; align-items:center; margin-top:1.1cqw; height:3cqw; }
+  .thead .today { width:calc(var(--numW) + var(--nameW)); flex:none; display:flex; align-items:center; gap:.5cqw;
+    font-size:1.3cqw; font-weight:700; color:#F2F3F7; letter-spacing:.04em; }
+  .thead .today .arr { color:#F5B301; }
+  .thead .slots { flex:1; display:grid; grid-template-columns:repeat(5,1fr); }
+  .thead .slots div { font-size:1.25cqw; color:#9AA3C0; border-left:1px solid rgba(255,255,255,.1); padding-left:.7cqw; }
+
+  /* rows */
+  .rows { margin-top:.5cqw; display:flex; flex-direction:column; gap:.45cqw; flex:1; }
+  .row { display:flex; align-items:stretch; flex:1; min-height:0; gap:.45cqw; }
+  .num { width:var(--numW); flex:none; display:flex; align-items:center; justify-content:center;
+    background:#141C3C; border-radius:.6cqw 0 0 .6cqw; font-size:2.3cqw; font-weight:800; color:#F5B301; }
+  .name { width:var(--nameW); flex:none; display:flex; align-items:center; background:#141C3C;
+    font-size:1.4cqw; color:#C7CEE3; letter-spacing:.04em; padding:0 1cqw; border-left:1px solid rgba(255,255,255,.07); }
+  .grid { flex:1; display:grid; grid-template-columns:repeat(5,1fr); gap:.3cqw; }
+  .blk { border-radius:.5cqw; display:flex; align-items:center; padding:0 1cqw; color:#fff; font-size:1.5cqw;
+    min-width:0; overflow:hidden; }
+  .blk span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  .t-movie  { background:#B07A32; }
+  .t-series { background:#3E7CA8; }
+  .t-kids   { background:#7A5BB0; }
+  .t-info   { background:#4E7066; }
+
+  /* selected block: amber highlight + focus lift */
+  .blk.on { background:#F5B301; color:#1A1400; font-weight:700;
+    box-shadow:0 0 0 .2cqw #FFE08A, 0 .5cqw 1.6cqw rgba(0,0,0,.5); transform:scale(1.015); position:relative; z-index:3; }
+
+  .legend { display:flex; gap:1.8cqw; margin-top:.9cqw; font-size:1.15cqw; color:#9AA3C0; align-items:center; }
+  .legend .k { display:flex; align-items:center; gap:.45cqw; }
+  .legend .k i { width:1cqw; height:1cqw; border-radius:.2cqw; display:inline-block; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <h1>Sam's TV Guide — v5 (horizontal time-grid)</h1>
+    <p>The Xfinity-style layout: programs are <b>blocks across time</b>, each sized to its runtime, so you see what's on now and what's next (8:00, 8:30, 9:00…). Number + name are columns on the left; color = content type; the focused block (Elf) lifts and goes amber. Top-right dashed box = where the real poster art lands once wired to Plex.</p>
+  </div>
+
+  <div class="tv">
+    <div class="safe">
+      <div class="topbar">
+        <div class="wordmark">SAM'S TV <b>GUIDE</b></div>
+        <div class="clockwrap"><div class="clock">7:42 PM</div><div class="date">Mon, Dec 8</div></div>
+      </div>
+
+      <div class="detail">
+        <div class="info">
+          <div class="t">Elf</div>
+          <div class="time">7:30 – 9:07 PM · 1h 37m</div>
+          <div class="cat">Movie · 2003 · PG</div>
+          <div class="desc">A man raised as one of Santa's elves travels to New York City to find his real father — and spread a little Christmas cheer along the way.</div>
+        </div>
+        <div class="promo"><div class="badge">NOW PLAYING</div><div class="ph">POSTER / BACKDROP<br>(real art once wired to Plex)</div></div>
+      </div>
+
+      <div class="thead">
+        <div class="today"><span class="arr">◀</span> TODAY <span class="arr">▶</span></div>
+        <div class="slots"><div>7:30p</div><div>8:00p</div><div>8:30p</div><div>9:00p</div><div>9:30p</div></div>
+      </div>
+
+      <div class="rows">
+        <div class="row">
+          <div class="num">101</div><div class="name">RETRO</div>
+          <div class="grid">
+            <div class="blk t-movie" style="grid-column:span 4"><span>Big Trouble in Little China</span></div>
+            <div class="blk t-movie" style="grid-column:span 1"><span>The Thing</span></div>
+          </div>
+        </div>
+        <div class="row">
+          <div class="num">110</div><div class="name">COMEDY</div>
+          <div class="grid">
+            <div class="blk t-movie" style="grid-column:span 2"><span>When Harry Met Sally…</span></div>
+            <div class="blk t-movie" style="grid-column:span 3"><span>Groundhog Day</span></div>
+          </div>
+        </div>
+        <div class="row">
+          <div class="num">191</div><div class="name">CINEMA</div>
+          <div class="grid">
+            <div class="blk t-movie on" style="grid-column:span 3"><span>Elf</span></div>
+            <div class="blk t-movie" style="grid-column:span 2"><span>Love Actually</span></div>
+          </div>
+        </div>
+        <div class="row">
+          <div class="num">150</div><div class="name">PRESTIGE</div>
+          <div class="grid">
+            <div class="blk t-series" style="grid-column:span 2"><span>Succession — S2 E8</span></div>
+            <div class="blk t-series" style="grid-column:span 2"><span>S2 E9</span></div>
+            <div class="blk t-series" style="grid-column:span 1"><span>S2 E10</span></div>
+          </div>
+        </div>
+        <div class="row">
+          <div class="num">205</div><div class="name">ACTION</div>
+          <div class="grid">
+            <div class="blk t-movie" style="grid-column:span 4"><span>Iron Man</span></div>
+            <div class="blk t-movie" style="grid-column:span 1"><span>Iron Man 2</span></div>
+          </div>
+        </div>
+        <div class="row">
+          <div class="num">299</div><div class="name">WEATHER</div>
+          <div class="grid">
+            <div class="blk t-info" style="grid-column:span 5"><span>Local Forecast — Minneapolis (live)</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="legend">
+        <div class="k"><i class="t-movie"></i>Movie</div>
+        <div class="k"><i class="t-series"></i>TV Series</div>
+        <div class="k"><i class="t-kids"></i>Kids</div>
+        <div class="k"><i class="t-info"></i>Weather / Info</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
