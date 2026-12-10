@@ -8116,6 +8116,11 @@
       const subtitlePick = wantsSubtitles ? pickPlexSubtitle(item.subtitles) : null;
       const subtitleBurned = !!(subtitlePick && !subtitlePick.external);
       request.burnedSubtitleIndex = subtitleBurned ? subtitlePick.index : null;
+      // What the subtitle choice was, for the TV's web inspector (window.__subLog, last 20).
+      (window.__subLog = window.__subLog || []).push({ t: Date.now(), title: item.title, wants: wantsSubtitles,
+        streams: !!plexStreams, subs: (item.subtitles || []).map(x => [x.index, x.lang, x.external ? 'ext' : 'in', x.codec]),
+        pick: subtitlePick ? subtitlePick.index : null, burn: subtitleBurned });
+      if (window.__subLog.length > 20) window.__subLog.shift();
 
       // The file's codecs too (#326): an MP4 holding HEVC or AC-3 plays in some browsers and not in others, so a browser that cannot decode
       // them goes to the server's stream at once instead of failing first. A library saved before codecs were kept has none: the container decides, as before.
@@ -8152,8 +8157,9 @@
         try {
           const decisionAbort = new AbortController();
           const decisionTimer = setTimeout(() => decisionAbort.abort(), 8000);
-          await fetch(`${itemServerUrl}/video/:/transcode/universal/decision?${transcodeQuery}`,
+          const decision = await fetch(`${itemServerUrl}/video/:/transcode/universal/decision?${transcodeQuery}`,
             { signal: decisionAbort.signal, headers: { Accept: 'application/json' } });
+          if (window.__subLog && window.__subLog.length) window.__subLog[window.__subLog.length - 1].decision = decision.status;
           clearTimeout(decisionTimer);
         } catch (e) { /* start.m3u8 reports any real failure */ }
         if (!ownsPlaybackRequest(request)) return;
