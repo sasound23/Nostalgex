@@ -21,6 +21,14 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Changed.** Guide colours are by channel genre on the TV, chosen over colour by content type: comedy teal, action green, crime red, drama bronze, sci-fi and superhero blue, classics purple, holiday burnt orange (kept apart from the amber selection), kids violet, weather slate. `guideGenre()` reads the channel name. Only `guide-mockup-v2.html` had genre colours before (five, by row). `tv:package` now puts the local defaults on `plex-tuner.html` too, because the start page moves on to it; installed.
 
+**Changed (later).** Frame TV, installed: Up and Down in the guide put the highlight back on what is on now (Left and Right still move through a row's schedule); a title's subtitle list is kept 10 minutes, so a subtitle file added beside it shows up without a restart; the SETTINGS row is just the word Settings; the idle picture-only view hides the clock and pins the picture to 1920x1080; full screen drops the guide's 1px frame border. Weather channel on the TV: the National Weather Service KMPX radar loop (public domain, no key, refetched every 5 minutes) sits behind the panels near Minneapolis, and the info card poster is a public-domain 1960s skyline postcard bundled in the package (`tizen/assets/CREDITS.md`).
+
+**Found.** "Only 3 channels in the guide": the main channel package (`nostalgex`) had been switched off in Settings, leaving only the seasonal package and weather. The only code path that removes it is the Settings package switch, so it was a press on that row, likely during remote key testing. Switched back on: 24 channels. Not changed: nothing stops the main package from being switched off by one press.
+
+**Subtitle sidecars.** A one-off job on a Mac extracts English text subtitles from inside video files to `<name>.en.srt` (and `.en.forced.srt`) beside them, so Plex serves them as files instead of burning them. It never writes to a video. 162 files qualified out of a 370-file test library; the first run stopped after 35 when its host process ended, and the rest are running.
+
+**Next.** Real-full-screen playback showed only the video in a check on the TV, with nothing at the top left; the reported time and date there is not reproduced. Needs a photo from the viewer.
+
 ## 2026-12-09
 
 **Changed.** Frame TV, full screen: Down and OK now open the playback controls bar, and Up changes channel. In full screen the guide still counts as visible (`guideVisible` stays true behind the fullscreen container), so the guide branch of the key handler took Up, Down and OK first: Down moved an invisible guide cursor and OK retuned to whatever row it had wandered to, and the bar from 8e667cef never opened. A key log from the real remote showed 20 Down presses with the bar never opening; over CDP on the TV, after the fix, Down opens the bar, OK pauses and resumes. Scoped to `html.tizen-tv` with no full-screen overlay up.
