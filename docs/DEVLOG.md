@@ -11,7 +11,13 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Found.** The "app keeps quitting and reloading" and "Down presses itself" reports during testing were our own remote debugging (relaunches and injected keys over sdb and CDP), not app faults.
 
-**Half-done.** Built and signed (`tizen/build/Nostalgex.wgt`, branch `tizen`), not installed: waiting for the TV to be free. After install, check subtitles on a title with subtitles inside the file.
+**Changed (second pass).** The CSS that hid the old full-screen bar did not cover the now-playing strip, which is what still showed on a channel change; the old bar's code also set `fsOverlayVisible` for 5 s, which took OK and Down away from the new bar. On the TV both old displays now call `tvShowBanner()`: the new bar for 4 s with no button focused, so the arrows still change channel. The web tuner keeps its overlays. Guide blocks for episodes show the show name only on the TV. The weather channel's SET LOCATION button cannot take remote focus; on the TV OK now opens the place search. `tv:package` can add a starting weather place from a gitignored `tizen/local/defaults.json`. Checked in Chrome on the built page: no old overlay on two channel changes, OK opens the bar, OK on the weather channel opens the search and a typed city is picked.
+
+**Not fixed.** Subtitles on the TV: the Plex fix above works in Chrome but a tester saw none on the TV. `window.__subLog` now records each subtitle choice (streams listed, pick, burn, decision status) so the next TV run can say where it stops. `npm test` fails at `nostalgex-filter-smoke.mjs` (`channel` undefined at `itemPasses`), from the channel lineup change in 8e667cef, not from this work.
+
+**Half-done.** Built and signed (`tizen/build/Nostalgex.wgt`, branch `tizen`), not installed: waiting for the TV to be free.
+
+**Guide colours.** Only `guide-mockup-v2.html` colours by genre (by channel row: retro purple, comedy teal, crime red, action green, weather blue); v3 replaced that with colour by content type, which v6 keeps. Not implemented; asked.
 
 ## 2026-12-09
 
