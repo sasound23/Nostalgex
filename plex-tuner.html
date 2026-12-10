@@ -59,14 +59,15 @@
      stock .grid-row.focused highlight is built on color-mix (its background and glow), so on a promo
      row -- which has no program cell to fall back on the way channel rows do -- it renders as nothing.
      Give the focused SETTINGS row a solid cyan fill + ring so it clearly reads as selected. */
-  html.tizen-tv #grid-body .grid-row--promo.focused {
-    background: #F5B301 !important;
-    box-shadow: 0 0 0 3px #FFE08A !important;
+  /* Highlighted, the SETTINGS row keeps light text on a lifted navy with an amber outline (Sam
+     2026-12-10: black text on the dark row was hard to read). */
+  html.tizen-tv #grid-body .grid-row--promo.focused { background: transparent !important; box-shadow: none !important; }
+  html.tizen-tv #grid-body .grid-row--promo.focused .grid-promo-content {
+    background: #26306A !important; box-shadow: inset 0 0 0 3px #F5B301 !important;
   }
-  html.tizen-tv .grid-row--promo.focused .grid-promo-content,
+  html.tizen-tv .grid-row--promo.focused .grid-promo-text { color: #FFFFFF !important; }
   html.tizen-tv .grid-row--promo.focused .grid-promo-eyebrow,
-  html.tizen-tv .grid-row--promo.focused .grid-promo-text,
-  html.tizen-tv .grid-row--promo.focused .grid-promo-arrow { color: #1A1400 !important; }
+  html.tizen-tv .grid-row--promo.focused .grid-promo-arrow { color: #F5B301 !important; }
   /* Overscan safe-area: the Frame crops the outer edges of the panel. Measured: the wordmark sat at
      y=42 and the Settings panel header at y=8 -- both inside the crop. Push the wordmark/gear in from
      the top-left, and push the whole Settings panel down so its header and CLOSE button are visible. */
@@ -200,6 +201,9 @@
   html.tizen-tv .tv-clock-time { font-size: 36px; line-height: 1.1; }
   html.tizen-tv .tv-clock-date { font-size: 20px; color: #9AA3C0; }
   html.tizen-tv .clock-display { display: none !important; }
+  /* The old full-screen info bar (CH -, CH +, SOUND, EXIT FULL SCREEN) flashed on every channel change
+     before the new bar; on the TV only the new bar is ever shown. */
+  html.tizen-tv .fs-overlay { display: none !important; }
   html.tizen-tv .player-screen.layout-side { background: #0E1530; }
 
   /* -- Guide top: info card (poster left of the text) and the live preview card on the right -- */
@@ -4599,7 +4603,6 @@
             <span class="tvc-ico">&#9835;</span><span class="tvc-lbl" id="tvc-audio-lbl">AUDIO</span>
           </button>
         </div>
-        <div class="tv-controls-hint">&#9650; press Up to close the menu &middot; auto-hides after 6s</div>
       </div>
 
       <!-- Clock -->
