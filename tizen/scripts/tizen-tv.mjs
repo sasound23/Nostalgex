@@ -22,7 +22,7 @@ const PROFILE = 'FrameHome';                       // existing Samsung TV cert p
 const PKG_ID = 'NstlgxTnr1';                        // NEW package id (not CleanFrame's nClrkHome1)
 const APP_ID = 'NstlgxTnr1.Nostalgex';              // NEW app id
 const WGT = 'Nostalgex.wgt';
-const TV = process.env.NOSTALGEX_TV || '10.0.0.67:26101';
+const TV = process.env.NOSTALGEX_TV || '10.0.0.13:26101';
 
 // --- Tool paths --------------------------------------------------------------
 const TIZEN_STUDIO = process.env.TIZEN_STUDIO || join(homedir(), 'tizen-studio');

@@ -15174,9 +15174,27 @@
     var REGISTER = ['ChannelUp', 'ChannelDown', 'MediaPlayPause', 'MediaPlay',
                     'MediaPause', 'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow',
                     'ColorF3Blue'];
+    // Also every media and channel key this TV says it has (Stop, Rewind, Fast-forward, Track
+    // next/previous, Previous channel...). Never volume, mute or power: those stay with the TV.
+    try {
+      tizen.tvinputdevice.getSupportedKeys().forEach(function (k) {
+        if (/^(Media|Channel|PreviousChannel)/.test(k.name) && REGISTER.indexOf(k.name) < 0) REGISTER.push(k.name);
+      });
+    } catch (e) {}
     REGISTER.forEach(function (name) {
       try { tizen.tvinputdevice.registerKey(name); } catch (e) {}
     });
+
+    // Diagnostic: the last 60 key events the page received (code, key, down/up), readable over the
+    // web inspector as window.__tvKeyLog. The Frame's Play/Pause and Channel keys did not arrive
+    // (2026-12-09); this shows what the remote sends instead, if anything.
+    window.__tvKeyLog = [];
+    function logKey(e) {
+      window.__tvKeyLog.push([Date.now(), e.type === 'keydown' ? 'd' : 'u', e.keyCode, e.key]);
+      if (window.__tvKeyLog.length > 60) window.__tvKeyLog.shift();
+    }
+    window.addEventListener('keydown', logKey, true);
+    window.addEventListener('keyup', logKey, true);
 
     // Color keys → a tuner shortcut. These four are the only product choice here.
     var COLOR_KEYS = {
@@ -15223,8 +15241,10 @@
     window.addEventListener('keydown', function (e) {
       switch (e.keyCode) {
         case 10009: goBack(); break;              // RETURN / Back
-        case 427:   sendKey('ArrowDown'); break;  // Channel Up   -> next channel
-        case 428:   sendKey('ArrowUp'); break;    // Channel Down -> prev channel
+        // Channel Up/Down (and track next/previous) change channel directly. They used to send the
+        // Down/Up arrows, but in full screen Down opens the controls bar.
+        case 427: case 10233: if (typeof nextChannel === 'function') nextChannel(); break;  // Channel Up / Next
+        case 428: case 10232: if (typeof prevChannel === 'function') prevChannel(); break;  // Channel Down / Previous
         case 10252:                               // Play / Pause
         case 415:                                 // Play
         case 19:    togglePlay(); break;          // Pause
