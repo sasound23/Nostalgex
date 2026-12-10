@@ -17,7 +17,9 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Half-done.** Built and signed (`tizen/build/Nostalgex.wgt`, branch `tizen`), not installed: waiting for the TV to be free.
 
-**Changed.** Guide colours are by channel genre on the TV, chosen over colour by content type: comedy teal, action green, crime red, drama bronze, sci-fi and superhero blue, classics purple, holiday burnt orange (kept apart from the amber selection), kids violet, weather slate. `guideGenre()` reads the channel name. Only `guide-mockup-v2.html` had genre colours before (five, by row). `tv:package` now puts the local defaults on `plex-tuner.html` too, because the start page moves on to it; that fix is built, not yet installed.
+**Changed.** Plex subtitles inside the file: the picker skips EIA-608/708 captions (carried in the video; Plex can neither serve nor burn them; one test film lists one ahead of its SRT track), and the app selects the track on the part (`PUT /library/parts/{id}?subtitleStreamID=`) before the transcode decision, clearing only selections it made when subtitles go off. Measured on Plex 1.41.5 with the owner's OK, on one film: URL-only `subtitleStreamID` gave video `copy` and no subtitle stream; with the part selection, video `transcode` and the SRT `burn`; the selection was cleared afterwards. Plex answers 501 to fetching an embedded text track from `/library/streams/{id}`, so burn-in is the only route for those. Installed on the Frame; not yet confirmed on screen.
+
+**Changed.** Guide colours are by channel genre on the TV, chosen over colour by content type: comedy teal, action green, crime red, drama bronze, sci-fi and superhero blue, classics purple, holiday burnt orange (kept apart from the amber selection), kids violet, weather slate. `guideGenre()` reads the channel name. Only `guide-mockup-v2.html` had genre colours before (five, by row). `tv:package` now puts the local defaults on `plex-tuner.html` too, because the start page moves on to it; installed.
 
 ## 2026-12-09
 
