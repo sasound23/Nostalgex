@@ -10223,7 +10223,9 @@
   }
   async function loadPlexStreams(item, serverUrl, token) {
     const key = `${serverUrl}|${item.ratingKey}`;
-    if (plexStreamCache.has(key)) return plexStreamCache.get(key);
+    // Kept 10 minutes: a subtitle file added beside the film (and a Plex rescan) shows up without restarting the app.
+    const hit = plexStreamCache.get(key);
+    if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 2500);
     try {
@@ -10233,7 +10235,7 @@
       const data = await res.json();
       const meta = ((data.MediaContainer || {}).Metadata || [])[0];
       const part = meta && meta.Media && meta.Media[0] && meta.Media[0].Part && meta.Media[0].Part[0];
-      const out = { audio: [], subtitles: [], partId: part && part.id != null ? part.id : null };
+      const out = { audio: [], subtitles: [], partId: part && part.id != null ? part.id : null, at: Date.now() };
       for (const st of ((part && part.Stream) || [])) {
         const lang = String(st.languageCode || '').toLowerCase();
         if (st.streamType === 2) {
