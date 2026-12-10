@@ -3,6 +3,12 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-09
+
+**Changed.** Frame TV, full screen: Down and OK now open the playback controls bar, and Up changes channel. In full screen the guide still counts as visible (`guideVisible` stays true behind the fullscreen container), so the guide branch of the key handler took Up, Down and OK first: Down moved an invisible guide cursor and OK retuned to whatever row it had wandered to, and the bar from 8e667cef never opened. A key log from the real remote showed 20 Down presses with the bar never opening; over CDP on the TV, after the fix, Down opens the bar, OK pauses and resumes. Scoped to `html.tizen-tv` with no full-screen overlay up.
+
+**Found, not changed.** The remote's Play/Pause and Channel Up presses never reached the page at all (the key log recorded none, although `registerKey` succeeds and an injected keyCode 10252 toggles the video). Cause unknown; not fixed. In the guide, Right moves the time cursor to the next programme and the info panel follows it (Apple TV behaviour), which reads on the TV as "the next programme is selected". The TV's clock and time zone match (America/Chicago).
+
 ## 2026-12-04 (Roku 1.0.16 branch: I-104 reproduced, root cause found)
 
 **Why.** A second reporter (Jellyfin, Roku TV) said the ring starts after LOCAL WEATHER (CH 299) and "follows me" to every channel after it. That is a sequence, so it could be run.

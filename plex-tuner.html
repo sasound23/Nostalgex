@@ -14288,8 +14288,14 @@
       return;
     }
 
+    // On the Frame in full screen, guideVisible stays true behind the video, so Up/Down/OK used to
+    // drive an invisible guide (and OK retuned to wherever its cursor had wandered). There, with no
+    // overlay up, those keys belong to the player: Down or OK opens the controls bar, Up changes channel.
+    const tvFullscreenKey = document.documentElement.classList.contains('tizen-tv') && isVideoFullscreen() &&
+      !fsOverlayVisible && (key === 'ArrowUp' || key === 'ArrowDown' || key === 'Enter');
+
     // Guide navigation (when guide is visible and focused)
-    if (appState === 'guide' || (guideVisible && appState === 'player')) {
+    if (!tvFullscreenKey && (appState === 'guide' || (guideVisible && appState === 'player'))) {
       // On the package stripe: Up and Down step between packages (wrapping), select (Enter or Space) jumps the guide to the first channel of
       // the bundle the stripe is on, Right (or Esc) goes back to the rows, Left opens the hidden bundle list (Chad 2026-11-16, as on the Apple TV).
       if (guideStripeMode) {
@@ -14442,8 +14448,8 @@
       e.preventDefault();
       return;
     }
-    if (key === 'ArrowDown') {
-      openTvControls(); // Down opens the controls bar; channel changing stays on Up / Left / Right
+    if (key === 'ArrowDown' || (tvFullscreenKey && key === 'Enter')) {
+      openTvControls(); // Down (or OK on the Frame) opens the controls bar; channel changing stays on Up / Left / Right
       e.preventDefault();
       return;
     }
