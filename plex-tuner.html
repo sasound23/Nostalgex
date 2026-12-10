@@ -287,10 +287,17 @@
     border-radius: 8px; padding: 0 14px; font-size: 24px; color: #fff;
   }
   html.tizen-tv .grid-program--sliver { padding: 0; border-right-width: 2px; }
-  html.tizen-tv .grid-row .grid-program[data-kind="movie"]  { background-color: #B07A32 !important; }
-  html.tizen-tv .grid-row .grid-program[data-kind="series"] { background-color: #3E7CA8 !important; }
-  html.tizen-tv .grid-row .grid-program[data-kind="kids"]   { background-color: #7A5BB0 !important; }
-  html.tizen-tv .grid-row .grid-program[data-kind="info"]   { background-color: #4E7066 !important; }
+  /* Guide blocks are coloured by the channel's genre (Sam, 2026-12-10; see guideGenre). The selected block stays
+     bright amber #F5B301, so Holiday is a dark amber that reads as a different colour. */
+  html.tizen-tv .grid-row .grid-program[data-kind="comedy"]  { background-color: #15707C !important; }
+  html.tizen-tv .grid-row .grid-program[data-kind="action"]  { background-color: #1E7A3E !important; }
+  html.tizen-tv .grid-row .grid-program[data-kind="crime"]   { background-color: #8A2B3A !important; }
+  html.tizen-tv .grid-row .grid-program[data-kind="drama"]   { background-color: #8A5A2B !important; }
+  html.tizen-tv .grid-row .grid-program[data-kind="scifi"]   { background-color: #2F5F9E !important; }
+  html.tizen-tv .grid-row .grid-program[data-kind="retro"]   { background-color: #5B3A91 !important; }
+  html.tizen-tv .grid-row .grid-program[data-kind="holiday"] { background-color: #94570A !important; }
+  html.tizen-tv .grid-row .grid-program[data-kind="kids"]    { background-color: #A0479E !important; }
+  html.tizen-tv .grid-row .grid-program[data-kind="weather"] { background-color: #4A5A6A !important; }
   html.tizen-tv .grid-row.focused .grid-program.grid-program--cursor,
   html.tizen-tv .grid-row.focused:not(.grid-row--has-cursor) .grid-program.now-playing {
     background-color: #F5B301 !important; color: #1A1400 !important; font-weight: 700;
@@ -302,14 +309,19 @@
   }
   html.tizen-tv .grid-promo-text { font-size: 20px; color: #C7CEE3; }
   html.tizen-tv .tv-legend {
-    display: flex; gap: 34px; align-items: center; padding: 6px 0 0 14px; flex: 0 0 auto;
+    display: flex; gap: 26px; align-items: center; padding: 6px 0 0 14px; flex: 0 0 auto;
     font-family: var(--guide-font), sans-serif; font-size: 18px; color: #9AA3C0;
   }
   html.tizen-tv .tv-legend i { display: inline-block; width: 16px; height: 16px; border-radius: 3px; margin-right: 8px; vertical-align: -2px; }
-  html.tizen-tv .tv-legend .k-movie { background: #B07A32; }
-  html.tizen-tv .tv-legend .k-series { background: #3E7CA8; }
-  html.tizen-tv .tv-legend .k-kids { background: #7A5BB0; }
-  html.tizen-tv .tv-legend .k-info { background: #4E7066; }
+  html.tizen-tv .tv-legend .k-comedy { background: #15707C; }
+  html.tizen-tv .tv-legend .k-action { background: #1E7A3E; }
+  html.tizen-tv .tv-legend .k-crime { background: #8A2B3A; }
+  html.tizen-tv .tv-legend .k-drama { background: #8A5A2B; }
+  html.tizen-tv .tv-legend .k-scifi { background: #2F5F9E; }
+  html.tizen-tv .tv-legend .k-retro { background: #5B3A91; }
+  html.tizen-tv .tv-legend .k-holiday { background: #94570A; }
+  html.tizen-tv .tv-legend .k-kids { background: #A0479E; }
+  html.tizen-tv .tv-legend .k-weather { background: #4A5A6A; }
 
   /* -- Watching: one panel along the bottom (title, meta, progress, buttons) and a channel badge -- */
   html.tizen-tv .tv-controls {
@@ -4711,7 +4723,7 @@
     <!-- The package list (the Apple TV's BundleJumpSidebar): Left at the start of the guide. -->
     <div class="pkg-list" id="pkg-list" role="dialog" aria-modal="true" aria-label="Bundles"></div>
     <div class="grid-body" id="grid-body" tabindex="0" aria-label="Channel guide. Up and Down browse, Enter tunes in."></div>
-    <div class="tv-legend" aria-hidden="true"><span><i class="k-movie"></i>Movie</span><span><i class="k-series"></i>TV Series</span><span><i class="k-kids"></i>Kids</span><span><i class="k-info"></i>Weather / Info</span></div>
+    <div class="tv-legend" aria-hidden="true"><span><i class="k-comedy"></i>Comedy</span><span><i class="k-action"></i>Action</span><span><i class="k-crime"></i>Crime</span><span><i class="k-drama"></i>Drama</span><span><i class="k-scifi"></i>Sci-Fi</span><span><i class="k-retro"></i>Classics</span><span><i class="k-holiday"></i>Holiday</span><span><i class="k-kids"></i>Kids</span><span><i class="k-weather"></i>Weather</span></div>
     <!-- The empty guide area while a load runs with the guide on screen (scripts/nostalgex-library-load.js). -->
     <div class="guide-loading" id="guide-loading" role="status" aria-live="polite">
       <div class="guide-loading-title" id="guide-loading-title"></div>
@@ -7322,7 +7334,7 @@
         bar.className = 'grid-program grid-program--live now-playing';
         bar.style.width = '100%';
         bar.style.background = `${ch.colorHex}22`;
-        bar.dataset.kind = 'info';
+        bar.dataset.kind = 'weather';
         bar.textContent = wxGuideLabel();
         bar.title = bar.textContent;
         progsCol.appendChild(bar);
@@ -7367,7 +7379,7 @@
           if (isNowPlaying) {
             prog.style.background = `${ch.colorHex}22`;
           }
-          prog.dataset.kind = guideKind(ch, item);
+          prog.dataset.kind = guideGenre(ch);
           // On the TV a grid block names the show only; the episode is in the info card (Sam, 2026-12-10).
           const displayTitle = IS_TIZEN_TV && item.episodeTitle && item.title ? item.title : itemGuideTitle(item);
           prog.textContent = displayTitle;
@@ -8588,6 +8600,20 @@
     return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
   }
   // The guide's colour key on the TV: what kind of programme a block is.
+  // The guide's colour for a channel, from its name, so channels the viewer makes get one too. First match wins.
+  function guideGenre(ch) {
+    if (!ch) return 'drama';
+    if (ch.weather) return 'weather';
+    const n = String(ch.name || '').toUpperCase();
+    if (/HOLIDAY|CHRISTMAS|HALLOWEEN|SEASON|XMAS/.test(n)) return 'holiday';
+    if (ch.id === 160 || /KIDS|ANIMAT|CARTOON|FAMILY|PIXAR|DISNEY/.test(n)) return 'kids';
+    if (/COMED|ROM-COM|ROMCOM|SITCOM|FIELDER|STAND-UP|LAUGH/.test(n)) return 'comedy';
+    if (/CRIME|THRILL|NOIR|MYSTER|HORROR|HEIST/.test(n)) return 'crime';
+    if (/ACTION|ADVENTURE|WAR\b|WESTERN|MARTIAL/.test(n)) return 'action';
+    if (/SCI|MARVEL|SUPERHERO|HERO|FANTASY|SPACE|DC\b/.test(n)) return 'scifi';
+    if (/CLASSIC|RETRO|VINTAGE|SILENT|NOSTALG|\d0S\b/.test(n)) return 'retro';
+    return 'drama';   // prestige, auteur, indie, arthouse, documentary, world cinema
+  }
   function guideKind(ch, item) {
     if (ch && ch.weather) return 'info';
     if (ch && (ch.id === 160 || /KIDS|ANIMAT|CARTOON/i.test(ch.name || ''))) return 'kids';
