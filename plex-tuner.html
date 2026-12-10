@@ -8122,8 +8122,7 @@
         const transcodeSessionId = (crypto.randomUUID && crypto.randomUUID())
           || `web-${Date.now()}-${Math.random().toString(16).slice(2)}`;
         activeTranscodeSession = { backend: request.backend, id: transcodeSessionId, serverUrl: itemServerUrl, token: itemServerToken };
-        streamUrl = `${itemServerUrl}/video/:/transcode/universal/start.m3u8`
-          + `?path=${encodeURIComponent('/library/metadata/' + item.ratingKey)}`
+        const transcodeQuery = `path=${encodeURIComponent('/library/metadata/' + item.ratingKey)}`
           + `&mediaIndex=0&partIndex=0&protocol=hls`
           + `&offset=${Math.floor(item.offsetSeconds || 0)}`
           + `&copyts=1&X-Plex-Token=${itemServerToken}`
@@ -8136,6 +8135,18 @@
           + (audioPick ? `&audioStreamID=${audioPick.index}` : '')
           + (subtitleBurned ? `&subtitles=burn&subtitleStreamID=${subtitlePick.index}` : '')
           + NostalgexStreamQuality.plexTranscodeQuery(effectiveQualityFor(item));
+        // Plex Media Server 1.41 answers start.m3u8 with HTTP 400 unless the session has first been
+        // through /decision with the same parameters (measured on 1.41.5.9626: start alone 400,
+        // decision then start 200, burned subtitles included). Older servers ignore the extra call.
+        try {
+          const decisionAbort = new AbortController();
+          const decisionTimer = setTimeout(() => decisionAbort.abort(), 8000);
+          await fetch(`${itemServerUrl}/video/:/transcode/universal/decision?${transcodeQuery}`,
+            { signal: decisionAbort.signal, headers: { Accept: 'application/json' } });
+          clearTimeout(decisionTimer);
+        } catch (e) { /* start.m3u8 reports any real failure */ }
+        if (!ownsPlaybackRequest(request)) return;
+        streamUrl = `${itemServerUrl}/video/:/transcode/universal/start.m3u8?${transcodeQuery}`;
 
       }
     }
