@@ -10263,7 +10263,9 @@
     const usable = (Array.isArray(subs) ? subs : []).filter(s => !s.external || ['srt', 'subrip'].includes(s.codec));
     if (usable.length === 0) return null;
     const pref = resolveSubtitleLanguage();
-    return usable.find(s => !s.forced && langMatches(s.lang, pref))
+    // A subtitle file beside the film first: the page draws it, so the server never has to burn it in.
+    return usable.find(s => s.external && !s.forced && langMatches(s.lang, pref))
+        || usable.find(s => !s.forced && langMatches(s.lang, pref))
         || usable.find(s => s.forced && langMatches(s.lang, pref))
         || null;
   }
