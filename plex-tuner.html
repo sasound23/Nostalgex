@@ -304,6 +304,15 @@
     outline: 3px solid #FFE08A; outline-offset: -3px; box-shadow: 0 8px 26px rgba(0,0,0,0.5); border-radius: 8px;
   }
   html.tizen-tv .grid-row--promo .grid-promo-content { background: #141C3C; border-radius: 8px; }
+  html.tizen-tv .grid-promo-text.grid-promo-text--plain {
+    color: #FFFFFF !important; font-family: var(--guide-font), sans-serif; font-size: 24px; letter-spacing: 0; text-transform: none; font-weight: 500;
+  }
+  /* The guide's picture-only view after a while idle: the picture alone, filling the screen, no clock. */
+  html.tizen-tv body.nx-idle .tv-clock, html.tizen-tv body.nx-idle .tv-legend, html.tizen-tv body.nx-idle .tv-wordmark { visibility: hidden !important; }
+  html.tizen-tv body.nx-idle #video-container {
+    position: fixed !important; left: 0 !important; top: 0 !important; width: 1920px !important; height: 1080px !important;
+    margin: 0 !important; border: 0 !important; border-radius: 0 !important; flex: none !important; transform: none !important;
+  }
   html.tizen-tv .grid-promo-eyebrow, html.tizen-tv .grid-promo-text, html.tizen-tv .grid-promo-arrow {
     font-family: var(--guide-font), sans-serif !important; color: #F5B301;
   }
@@ -7299,10 +7308,17 @@
         eyebrow.textContent = 'SETTINGS';
         text.textContent = 'DISPLAY, SOUND, SLEEP TIMER and channels — press Select to open';
       }
-      content.appendChild(dot);
-      content.appendChild(eyebrow);
-      content.appendChild(text);
-      content.appendChild(arrow);
+      if (window.tizen && type !== 'email') {
+        // On the TV the row is just the word, in the guide's programme text (Sam, 2026-12-10).
+        text.textContent = 'Settings';
+        text.classList.add('grid-promo-text--plain');
+        content.appendChild(text);
+      } else {
+        content.appendChild(dot);
+        content.appendChild(eyebrow);
+        content.appendChild(text);
+        content.appendChild(arrow);
+      }
       row.appendChild(content);
       return row;
     }
