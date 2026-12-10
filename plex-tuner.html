@@ -218,8 +218,8 @@
     flex: 0 0 700px; width: 700px; height: 394px; box-sizing: border-box;
     border-radius: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,0.1); background: #0b1a2b;
   }
-  html.tizen-tv .video-container:fullscreen { border-radius: 0; border: 0; width: 100%; height: 100%; }
-  html.tizen-tv .video-container:-webkit-full-screen { border-radius: 0; border: 0; width: 100%; height: 100%; }
+  html.tizen-tv .video-container:fullscreen { border-radius: 0 !important; border: 0 !important; width: 100% !important; height: 100% !important; }
+  html.tizen-tv .video-container:-webkit-full-screen { border-radius: 0 !important; border: 0 !important; width: 100% !important; height: 100% !important; }
   html.tizen-tv #info-channel-tag {
     font-size: 22px; letter-spacing: 0.06em; margin: 0 0 14px; line-height: 1.1;
   }
@@ -4134,6 +4134,9 @@
      music under it), under the failure card, the static and every overlay. The button on the no-location card is for a TV browser with no keys. */
   #weather-screen { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #0a0a1a; z-index: 2; }
   #weather-screen.on { display: block; }
+  #wx-backdrop { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; background: #0a0a1a; }
+  html.tizen-tv #weather-screen.on ~ #wx-backdrop.ok { display: block; }
+  html.tizen-tv #weather-screen.on.wx-has-backdrop { background: transparent; }
   #weather-actions { display: none; position: absolute; left: 0; right: 0; bottom: 14%; z-index: 4; justify-content: center; }
   #weather-actions.on { display: flex; }
   .wx-actions { display: flex; gap: 12px; flex-wrap: wrap; }
@@ -4544,6 +4547,8 @@
       <!-- The weather channel (CH 299): drawn by the page, over the video. See WEATHER CHANNEL in the script. -->
       <canvas id="weather-screen" width="1920" height="1080" role="img" aria-label="Local weather: current conditions, today's forecast, the 5-day forecast and radar"></canvas>
       <div id="weather-actions"><button class="nx-btn" type="button" onclick="wxOpenSettings()">SET LOCATION</button></div>
+      <!-- Frame TV only: the National Weather Service radar loop behind the weather panels (wxBackdropTick). -->
+      <img id="wx-backdrop" alt="" decoding="async">
       <!-- The weather channel's music: one original loop, quiet, on the SOUND control. Nothing is fetched until the channel is tuned. -->
       <audio id="weather-music" loop preload="none"></audio>
 
@@ -5722,8 +5727,30 @@
       textScale: guideTextSize() === 'large' ? 1.16 : 1,
       status: WX.place ? (WX.model ? 'ready' : WX.status) : 'noplace',
       model: WX.place ? WX.model : null, updatedMs: WX.model ? WX.model.updatedMs : null,
+      backdrop: wxBackdropTick(),
       radar: WX.radar,
     };
+  }
+  // FRAME TV: the radar loop behind the weather (Sam, 2026-12-10). A US place within range of the Minneapolis radar gets
+  // the National Weather Service's KMPX loop (a public-domain GIF, no key), fetched again every 5 minutes; anywhere else,
+  // or while it fails to load, the panels keep their own solid background. Returns whether the picture is showing.
+  const WX_BACKDROP = { url: 'https://radar.weather.gov/ridge/standard/KMPX_loop.gif', everyMs: 5 * 60000, at: 0, ok: false };
+  function wxBackdropTick() {
+    const img = document.getElementById('wx-backdrop');
+    const canvas = document.getElementById('weather-screen');
+    const p = WX.place;
+    const near = !!(window.tizen && p && p.cc === 'US' && Math.abs(p.lat - 44.85) < 2.5 && Math.abs(p.lon + 93.57) < 3.5);
+    if (!img || !near) { if (canvas) canvas.classList.remove('wx-has-backdrop'); return false; }
+    const now = Date.now();
+    if (now - WX_BACKDROP.at > WX_BACKDROP.everyMs) {
+      WX_BACKDROP.at = now;
+      const next = new Image();
+      next.onload = () => { img.src = next.src; WX_BACKDROP.ok = true; img.classList.add('ok'); };
+      next.onerror = () => { if (!img.src) { WX_BACKDROP.ok = false; img.classList.remove('ok'); } };
+      next.src = WX_BACKDROP.url + '?t=' + Math.floor(now / WX_BACKDROP.everyMs);
+    }
+    if (canvas) canvas.classList.toggle('wx-has-backdrop', WX_BACKDROP.ok);
+    return WX_BACKDROP.ok;
   }
   function wxDraw() {
     const canvas = document.getElementById('weather-screen');
@@ -8685,7 +8712,8 @@
   function setInfoPoster(item) {
     const img = document.getElementById('info-poster');
     if (!img) return;
-    const urls = infoPosterUrls(item);
+    // Frame TV: the weather channel's poster is a 1960s Minneapolis postcard bundled in the package (tizen/assets/CREDITS.md).
+    const urls = (window.tizen && item && item.live && String(item.title || '').startsWith(WXE.CHANNEL_NAME)) ? ['weather-poster.jpg'] : infoPosterUrls(item);
     const key = urls.join('|');
     if (img.dataset.key === key) return;   // the same programme: its picture stays
     img.dataset.key = key;

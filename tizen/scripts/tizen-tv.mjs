@@ -66,6 +66,8 @@ function doPackage() {
   // Stage the Tizen manifest + icon alongside the built web content, then sign.
   copyFileSync(CONFIG, join(DIST, 'config.xml'));
   copyFileSync(ICON, join(DIST, 'icon.png'));
+  // The weather channel's poster on the TV (tizen/assets/CREDITS.md).
+  copyFileSync(join(REPO, 'tizen', 'assets', 'weather-poster.jpg'), join(DIST, 'weather-poster.jpg'));
   // Optional per-household defaults (for now a weather place), kept out of git in tizen/local/.
   // They go into this package's copy of the page only, as window.NOSTALGEX_TV_DEFAULTS.
   const LOCAL = join(REPO, 'tizen', 'local', 'defaults.json');

@@ -532,7 +532,9 @@
     const screen = loop[index];
     ctx.save();
     ctx.setTransform(ctx.canvas.width / W, 0, 0, ctx.canvas.height / H, 0, 0);
-    background(ctx);
+    // st.backdrop: a picture behind the canvas (the Frame TV's radar loop), so the panels sit on a see-through wash, not a solid fill.
+    if (st.backdrop && screen.id !== 'radar') { ctx.clearRect(0, 0, W, H); ctx.fillStyle = 'rgba(10,10,26,0.5)'; ctx.fillRect(0, 0, W, H); }
+    else background(ctx);
     // With nothing to show yet the header says what the channel is; the four screens' names come with the data.
     const hasData = st.status !== 'noplace' && !!st.model;
     header(ctx, st, hasData ? screen.title : M.CHANNEL_NAME, hasData ? ACCENT[screen.id] : C.cyan);
