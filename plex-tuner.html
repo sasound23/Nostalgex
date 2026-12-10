@@ -8824,6 +8824,9 @@
       const idx = enabled.findIndex(c => c.id === Number(row.dataset.channelId));
       if (idx >= 0) guideFocusIndex = idx;
     }
+    // On the TV, Up or Down to another row puts the highlight back on what is on now; Left and Right
+    // still move through a row's schedule (Sam, 2026-12-10).
+    if (IS_TIZEN_TV && guideCursorTime !== null) { resetGuideCursor(); renderActiveGuide(); }
     updateGuideFocus(wrapped);
     // Moving the highlight already refreshes the inline preview panel via updateGuideFocus ->
     // updateInfoPanel() (poster, title, what's on, progress) with no video reload. An earlier
