@@ -8163,7 +8163,10 @@
           + `&X-Plex-Device=Browser&X-Plex-Device-Name=Plex90`
           + (audioPick ? `&audioStreamID=${audioPick.index}` : '')
           + (subtitleBurned ? `&subtitles=burn&subtitleStreamID=${subtitlePick.index}` : '')
-          + NostalgexStreamQuality.plexTranscodeQuery(effectiveQualityFor(item));
+          // Burning subtitles re-encodes the video. In software on a small NAS a 4K re-encode runs slower than real time
+          // (a 4K H.264 film stuttered on a DS225+), so a burn with no ceiling set is asked for at HIGH (1080p).
+          + NostalgexStreamQuality.plexTranscodeQuery(subtitleBurned && !NostalgexStreamQuality.isCapped(effectiveQualityFor(item))
+            ? 'high' : effectiveQualityFor(item));
         // Plex burns the part's SELECTED subtitle stream and ignores subtitleStreamID in this URL (measured on 1.41.5:
         // with only the URL asking, the video is copied and nothing is burned). So the track is selected on the part
         // first, and the selection is cleared again when subtitles go off. This is the same per-user choice any Plex
