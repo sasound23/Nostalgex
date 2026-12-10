@@ -3,6 +3,16 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-10
+
+**Changed.** Plex server streams now call `/video/:/transcode/universal/decision` before `start.m3u8`, with the same parameters. Plex Media Server 1.41.5.9626 answers `start.m3u8` alone with HTTP 400, so every file that needs a server stream (HEVC in MKV, a non-default audio track, subtitles inside the file) failed with "Your server wouldn't start this one", and turning subtitles on restarted the stream into that failure, which dropped the viewer back to the guide. Measured against that server with one request each: start alone 400, decision then start 200, including `subtitles=burn`. In Chrome on the built page, full screen, Subtitles in the controls bar re-requested the stream with the subtitle burned in, stayed in full screen with the bar open, and kept playing (25 s checked). Not yet run on the TV; affects the web tuner too, untested against older Plex servers.
+
+**Changed.** Frame TV: the old full-screen info bar (CH -, CH +, SOUND, EXIT) is hidden, because it flashed on every channel change before the new controls bar. The highlighted SETTINGS row in the guide keeps white text on a lifted navy with an amber outline, because black text on the dark row was hard to read. The bar's "press Up to close, auto-hides after 6s" hint text is gone; the auto-hide stays.
+
+**Found.** The "app keeps quitting and reloading" and "Down presses itself" reports during testing were our own remote debugging (relaunches and injected keys over sdb and CDP), not app faults.
+
+**Half-done.** Built and signed (`tizen/build/Nostalgex.wgt`, branch `tizen`), not installed: waiting for the TV to be free. After install, check subtitles on a title with subtitles inside the file.
+
 ## 2026-12-09
 
 **Changed.** Frame TV, full screen: Down and OK now open the playback controls bar, and Up changes channel. In full screen the guide still counts as visible (`guideVisible` stays true behind the fullscreen container), so the guide branch of the key handler took Up, Down and OK first: Down moved an invisible guide cursor and OK retuned to whatever row it had wandered to, and the bar from 8e667cef never opened. A key log from the real remote showed 20 Down presses with the bar never opening; over CDP on the TV, after the fix, Down opens the bar, OK pauses and resumes. Scoped to `html.tizen-tv` with no full-screen overlay up.
