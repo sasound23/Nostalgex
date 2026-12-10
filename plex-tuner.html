@@ -6500,7 +6500,17 @@
     // press that lets a page unmute.
     let soundWanted = false;
     try { soundWanted = localStorage.getItem('plex90_sound_on') === 'true'; } catch (e) {}
-    if (soundWanted) {
+    // The sideloaded Frame app is not held to the browser's autoplay rule, so the guide
+    // preview plays with sound from the start unless the viewer muted it (saved 'false').
+    let tvSoundOn = false;
+    try { tvSoundOn = !!window.tizen && localStorage.getItem('plex90_sound_on') !== 'false'; } catch (e) {}
+    if (tvSoundOn) {
+      const video = document.getElementById('plex-video');
+      video.muted = false;
+      videoMuted = false;
+      document.getElementById('unmute-btn').style.display = 'none';
+      updateToolbarSound();
+    } else if (soundWanted) {
       const restoreSound = (e) => {
         document.removeEventListener('click', restoreSound, true);
         document.removeEventListener('keydown', restoreSound, true);
