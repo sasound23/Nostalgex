@@ -8118,6 +8118,7 @@
       if (plexStreams) {
         Object.defineProperty(item, 'audioStreams', { value: plexStreams.audio, enumerable: false, writable: true, configurable: true });
         Object.defineProperty(item, 'subtitles', { value: plexStreams.subtitles, enumerable: false, writable: true, configurable: true });
+        Object.defineProperty(item, 'plexPartId', { value: plexStreams.partId, enumerable: false, writable: true, configurable: true });
       }
       // A track other than the one Plex starts on can only be had from a server stream: a browser cannot pick a track of a
       // file it plays directly. Subtitles that live inside the file are burned into the server stream, the way a forced
@@ -8163,6 +8164,12 @@
           + (audioPick ? `&audioStreamID=${audioPick.index}` : '')
           + (subtitleBurned ? `&subtitles=burn&subtitleStreamID=${subtitlePick.index}` : '')
           + NostalgexStreamQuality.plexTranscodeQuery(effectiveQualityFor(item));
+        // Plex burns the part's SELECTED subtitle stream and ignores subtitleStreamID in this URL (measured on 1.41.5:
+        // with only the URL asking, the video is copied and nothing is burned). So the track is selected on the part
+        // first, and the selection is cleared again when subtitles go off. This is the same per-user choice any Plex
+        // app makes when a subtitle track is picked.
+        await plexSelectSubtitle(item, itemServerUrl, itemServerToken, subtitleBurned ? subtitlePick.index : 0);
+        if (!ownsPlaybackRequest(request)) return;
         // Plex Media Server 1.41 answers start.m3u8 with HTTP 400 unless the session has first been
         // through /decision with the same parameters (measured on 1.41.5.9626: start alone 400,
         // decision then start 200, burned subtitles included). Older servers ignore the extra call.
@@ -10193,6 +10200,24 @@
   // Plex: the tracks of the file about to play, from its metadata. Cached per item. Null when the server does not answer in
   // time, so a slow server never holds a channel back.
   const plexStreamCache = new Map();
+  // Parts whose subtitle stream this app selected, so turning subtitles off can clear only those.
+  const plexSubtitleSelected = new Map();
+  async function plexSelectSubtitle(item, serverUrl, token, streamId) {
+    const partId = item && item.plexPartId;
+    if (partId == null) return;
+    const key = `${serverUrl}|${partId}`;
+    if (streamId === 0 && !plexSubtitleSelected.has(key)) return;           // nothing of ours to clear
+    if (streamId !== 0 && plexSubtitleSelected.get(key) === streamId) return; // already selected
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 4000);
+    try {
+      const res = await fetch(`${serverUrl}/library/parts/${encodeURIComponent(partId)}?subtitleStreamID=${streamId}&allParts=1&X-Plex-Token=${encodeURIComponent(token)}`,
+        { method: 'PUT', signal: ctl.signal });
+      if (res.ok) { if (streamId === 0) plexSubtitleSelected.delete(key); else plexSubtitleSelected.set(key, streamId); }
+      if (window.__subLog && window.__subLog.length) window.__subLog[window.__subLog.length - 1].select = res.status;
+    } catch (e) { /* the stream still plays, without the burn */ }
+    clearTimeout(timer);
+  }
   async function loadPlexStreams(item, serverUrl, token) {
     const key = `${serverUrl}|${item.ratingKey}`;
     if (plexStreamCache.has(key)) return plexStreamCache.get(key);
@@ -10205,13 +10230,16 @@
       const data = await res.json();
       const meta = ((data.MediaContainer || {}).Metadata || [])[0];
       const part = meta && meta.Media && meta.Media[0] && meta.Media[0].Part && meta.Media[0].Part[0];
-      const out = { audio: [], subtitles: [] };
+      const out = { audio: [], subtitles: [], partId: part && part.id != null ? part.id : null };
       for (const st of ((part && part.Stream) || [])) {
         const lang = String(st.languageCode || '').toLowerCase();
         if (st.streamType === 2) {
           out.audio.push({ index: st.id, lang, codec: String(st.codec || '').toLowerCase(), channels: st.channels || 0,
             title: st.displayTitle || st.title || 'Audio', rawTitle: st.title || '', isDefault: st.selected === true || st.selected === 1 });
         } else if (st.streamType === 3) {
+          // Closed captions carried inside the video (EIA-608/708) are not a track Plex can serve or burn: a pick of one
+          // showed nothing (The Florida Project lists one ahead of its real SRT track).
+          if (/^eia_?(608|708)$/.test(String(st.codec || '').toLowerCase())) continue;
           out.subtitles.push({ index: st.id, lang, forced: st.forced === true || st.forced === 1, codec: String(st.codec || st.format || '').toLowerCase(),
             external: !!st.key, plexKey: st.key || '' });
         }
