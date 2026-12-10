@@ -201,9 +201,7 @@
   html.tizen-tv .tv-clock-time { font-size: 36px; line-height: 1.1; }
   html.tizen-tv .tv-clock-date { font-size: 20px; color: #9AA3C0; }
   html.tizen-tv .clock-display { display: none !important; }
-  /* The old full-screen info bar (CH -, CH +, SOUND, EXIT FULL SCREEN) flashed on every channel change
-     before the new bar; on the TV only the new bar is ever shown. */
-  html.tizen-tv .fs-overlay { display: none !important; }
+  html.tizen-tv #weather-actions .nx-btn { background: #F5B301; color: #1A1400; border-color: #FFE08A; font-size: 28px; padding: 18px 36px; }
   html.tizen-tv .player-screen.layout-side { background: #0E1530; }
 
   /* -- Guide top: info card (poster left of the text) and the live preview card on the right -- */
@@ -5989,6 +5987,7 @@
   document.addEventListener('DOMContentLoaded', wxRenderSettings);
 
   // Exclusive rule matching: returns the owning channelID if item is exclusive, else null
+  const IS_TIZEN_TV = !!window.tizen;
   function itemGuideTitle(item) {
     const MB = globalThis.NostalgexMusicBrainz;
     if (MB) return MB.itemDisplayLine(item);
@@ -7363,7 +7362,8 @@
             prog.style.background = `${ch.colorHex}22`;
           }
           prog.dataset.kind = guideKind(ch, item);
-          const displayTitle = itemGuideTitle(item);
+          // On the TV a grid block names the show only; the episode is in the info card (Sam, 2026-12-10).
+          const displayTitle = IS_TIZEN_TV && item.episodeTitle && item.title ? item.title : itemGuideTitle(item);
           prog.textContent = displayTitle;
           prog.title = displayTitle;
           prog.dataset.start = block.startSec;
@@ -7624,7 +7624,9 @@
 
     // Show overlay briefly; also show fullscreen overlay if in fullscreen
     showNowPlaying();
-    if (document.fullscreenElement) {
+    if (IS_TIZEN_TV) {
+      if (isVideoFullscreen()) tvShowBanner();
+    } else if (document.fullscreenElement) {
       fsOverlayVisible = true;
       const fsEl = document.getElementById('fs-overlay');
       fsEl.classList.add('visible');
@@ -8464,6 +8466,7 @@
   }
 
   function showNowPlaying() {
+    if (IS_TIZEN_TV) return;            // the TV has one controls bar; a channel change shows it (tvShowBanner)
     if (guideLayout === 'side') return; // info panel handles metadata display
     const overlay = document.getElementById('np-overlay');
     overlay.classList.add('visible');
@@ -10358,6 +10361,7 @@
   let fsOverlayTimer = null;
 
   function toggleFsOverlay() {
+    if (IS_TIZEN_TV) { if (isVideoFullscreen()) tvShowBanner(); return; }
     // Enter fullscreen if not already. requestFullscreen is undefined on iPhone, where
     // this overlay is keyboard-only anyway, so guard rather than throw.
     if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
@@ -10378,6 +10382,7 @@
   }
 
   function showFsOverlayFor(ms) {
+    if (IS_TIZEN_TV) { if (isVideoFullscreen()) tvShowBanner(); return; }
     const el = document.getElementById('fs-overlay');
     fsOverlayVisible = true;
     el.classList.add('visible');
@@ -14413,6 +14418,19 @@
     tvcTick = setInterval(tvcRefreshDetails, 1000);   // the progress line keeps time while the bar is up
   }
   let tvcTick = null;
+  // After a channel change in full screen: the same bar, with no button focused, so the arrows still
+  // change channel. OK or Down while it is up opens it for real (openTvControls).
+  function tvShowBanner() {
+    const el = document.getElementById('tv-controls');
+    if (!el || tvControlsOpen) return;
+    tvcRefreshLabels();
+    tvcPaint();
+    el.classList.add('visible');
+    if (tvcHideTimer) clearTimeout(tvcHideTimer);
+    tvcHideTimer = setTimeout(closeTvControls, 4000);
+    if (tvcTick) clearInterval(tvcTick);
+    tvcTick = setInterval(tvcRefreshDetails, 1000);
+  }
   function closeTvControls() {
     if (tvcHideTimer) { clearTimeout(tvcHideTimer); tvcHideTimer = null; }
     if (tvcTick) { clearInterval(tvcTick); tvcTick = null; }
