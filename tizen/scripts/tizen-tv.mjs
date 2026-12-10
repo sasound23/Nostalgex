@@ -71,11 +71,14 @@ function doPackage() {
   const LOCAL = join(REPO, 'tizen', 'local', 'defaults.json');
   if (existsSync(LOCAL)) {
     const defaults = JSON.stringify(JSON.parse(readFileSync(LOCAL, 'utf8'))).replace(/</g, '\\u003c');
-    const page = join(DIST, 'web-tuner.html');
-    const html = readFileSync(page, 'utf8');
-    if (!html.includes('NOSTALGEX_TV_DEFAULTS')) {
+    // web-tuner.html (the app's start page) moves on to plex-tuner.html, so both pages carry them.
+    for (const name of ['web-tuner.html', 'plex-tuner.html']) {
+      const page = join(DIST, name);
+      if (!existsSync(page)) continue;
+      const html = readFileSync(page, 'utf8');
+      if (html.includes('NOSTALGEX_TV_DEFAULTS=')) continue;
       writeFileSync(page, html.replace('<head>', `<head><script>window.NOSTALGEX_TV_DEFAULTS=${defaults};</script>`));
-      console.log('Added the local TV defaults from tizen/local/defaults.json');
+      console.log(`Added the local TV defaults to ${name}`);
     }
   }
   mkdirSync(OUT, { recursive: true });
