@@ -9,7 +9,7 @@
 // The TV address can be overridden with NOSTALGEX_TV=host:port.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, copyFileSync, mkdirSync, readdirSync, statSync, rmSync } from 'node:fs';
+import { existsSync, copyFileSync, mkdirSync, readdirSync, statSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -66,6 +66,18 @@ function doPackage() {
   // Stage the Tizen manifest + icon alongside the built web content, then sign.
   copyFileSync(CONFIG, join(DIST, 'config.xml'));
   copyFileSync(ICON, join(DIST, 'icon.png'));
+  // Optional per-household defaults (for now a weather place), kept out of git in tizen/local/.
+  // They go into this package's copy of the page only, as window.NOSTALGEX_TV_DEFAULTS.
+  const LOCAL = join(REPO, 'tizen', 'local', 'defaults.json');
+  if (existsSync(LOCAL)) {
+    const defaults = JSON.stringify(JSON.parse(readFileSync(LOCAL, 'utf8'))).replace(/</g, '\\u003c');
+    const page = join(DIST, 'web-tuner.html');
+    const html = readFileSync(page, 'utf8');
+    if (!html.includes('NOSTALGEX_TV_DEFAULTS')) {
+      writeFileSync(page, html.replace('<head>', `<head><script>window.NOSTALGEX_TV_DEFAULTS=${defaults};</script>`));
+      console.log('Added the local TV defaults from tizen/local/defaults.json');
+    }
+  }
   mkdirSync(OUT, { recursive: true });
   // Clear old .wgt files so the freshly built one is the only one here. Without this a
   // stale wgt from a previous app <name> lingers and the install step picks it up.

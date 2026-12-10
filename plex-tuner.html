@@ -5520,6 +5520,9 @@
   function wxLoadSettings() {
     if (!WXE || !WXS) { WX.channelOn = false; return; }
     try { WX.place = WXE.normalizePlace(JSON.parse(wxStored(WX_KEY.place) || 'null')); } catch (e) { WX.place = null; }
+    // A TV build can carry a starting place (tizen/local/defaults.json, never committed; see tizen-tv.mjs).
+    const preset = window.NOSTALGEX_TV_DEFAULTS && WXE.normalizePlace(window.NOSTALGEX_TV_DEFAULTS.weatherPlace);
+    if (!WX.place && preset && wxStored(WX_KEY.place) === null) { WX.place = preset; lsSet(WX_KEY.place, JSON.stringify(preset)); }
     const u = wxStored(WX_KEY.units);
     WX.units = u === 'F' || u === 'C' ? u : 'auto';
     WX.channelOn = wxStored(WX_KEY.channel) !== '0';
@@ -5735,6 +5738,9 @@
   function wxShowActions() {
     const el = document.getElementById('weather-actions');
     if (el) el.classList.toggle('on', wxActive() && !WX.place);
+    // The remote cannot reach a page button, so on the TV the button says what to press (OK, see the key handler).
+    const b = el && el.querySelector('button');
+    if (b && window.tizen) b.textContent = 'PRESS OK TO SET LOCATION';
   }
   /** Tuned onto the channel. */
   function startWeatherScreen(ch) {
@@ -14636,6 +14642,14 @@
     // On the Frame in full screen, guideVisible stays true behind the video, so Up/Down/OK used to
     // drive an invisible guide (and OK retuned to wherever its cursor had wandered). There, with no
     // overlay up, those keys belong to the player: Down or OK opens the controls bar, Up changes channel.
+    // The weather channel with no place set: OK opens the place search (its button can't take remote focus).
+    if (window.tizen && key === 'Enter' && appState === 'player' && isVideoFullscreen() && wxActive() && !WX.place) {
+      closeTvControls();
+      toggleFullscreen();   // Settings draws outside the full-screen picture
+      wxOpenSettings();
+      e.preventDefault();
+      return;
+    }
     const tvFullscreenKey = document.documentElement.classList.contains('tizen-tv') && isVideoFullscreen() &&
       !fsOverlayVisible && (key === 'ArrowUp' || key === 'ArrowDown' || key === 'Enter');
 
