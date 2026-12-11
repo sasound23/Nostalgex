@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sam's TV Guide — reskin directions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #15161a;
+    color: #e8e9ee;
+    font-family: 'Inter', system-ui, sans-serif;
+    padding: 32px clamp(12px, 3vw, 48px) 64px;
+    display: flex; flex-direction: column; gap: 42px; align-items: center;
+  }
+  .page-head { max-width: 1100px; width: 100%; }
+  .page-head h1 { font-size: 24px; font-weight: 800; letter-spacing: .3px; }
+  .page-head p { color: #9aa0ad; font-size: 15px; margin-top: 6px; line-height: 1.5; }
+
+  .variant { width: 100%; max-width: 1100px; }
+  .variant > .cap { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+  .variant > .cap b { font-size: 17px; font-weight: 800; }
+  .variant > .cap span { font-size: 13px; color: #9aa0ad; }
+
+  .tv {
+    container-type: inline-size;
+    aspect-ratio: 16 / 9; width: 100%;
+    border-radius: 10px; overflow: hidden; position: relative;
+    background: var(--bg);
+    box-shadow: 0 10px 40px rgba(0,0,0,.45);
+    border: 1px solid rgba(255,255,255,.06);
+  }
+
+  /* Palettes (solid hex / rgba only — no color-mix, matching the TV's Chromium-85 limit) */
+  .var-a  { --bg:#0E1530; --row:#182044; --row2:#121A38; --accent:#F5B301; --accent2:#FF7A59; --text:#F2F3F7; --muted:#9AA3C0; --artA:#F5B301; --artB:#3A2A66; }
+  .var-b  { --bg:#0A0E1A; --row:#141A2E; --row2:#0E1324; --accent:#35D0C0; --accent2:#E54C9B; --text:#F2F3F7; --muted:#9AA3C0; --artA:#35D0C0; --artB:#2A1140; }
+  .var-ab { --bg:#0E1530; --row:#182044; --row2:#121A38; --accent:#F5B301; --accent2:#35D0C0; --text:#F2F3F7; --muted:#9AA3C0; --artA:#F5B301; --artB:#123A48; }
+
+  .safe { position: absolute; inset: 3.6cqw 3cqw; display: flex; flex-direction: column; }
+
+  .art {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(120% 90% at 78% 30%, var(--artA) 0%, rgba(0,0,0,0) 42%),
+      linear-gradient(115deg, var(--artB) 0%, rgba(0,0,0,0) 60%);
+    opacity: .22;
+  }
+  .scrim { position: absolute; inset: 0; background: linear-gradient(90deg, var(--bg) 46%, rgba(0,0,0,0) 90%); }
+
+  .topbar { display: flex; justify-content: space-between; align-items: center; position: relative; z-index: 2; }
+  .wordmark { font-family: 'VT323', monospace; font-size: 3.4cqw; letter-spacing: .06em; color: var(--text); line-height: 1; }
+  .wordmark b { color: var(--accent); }
+  .clock { font-family: 'VT323', monospace; font-size: 2.6cqw; color: var(--muted); }
+
+  .rows { position: relative; z-index: 2; margin-top: 2.2cqw; display: flex; flex-direction: column; gap: 0.7cqw; flex: 1; }
+  .row {
+    display: grid; grid-template-columns: 7cqw 1fr auto; align-items: center; gap: 1.6cqw;
+    background: var(--row); border-radius: 0.8cqw; padding: 0 1.8cqw;
+    border-left: 0.5cqw solid transparent; min-height: 0; flex: 1;
+  }
+  .row.alt { background: var(--row2); }
+  .row .num { font-family: 'VT323', monospace; font-size: 3.2cqw; color: var(--muted); line-height: 1; text-align: center; }
+  .row .mid { min-width: 0; }
+  .row .cat {
+    display: inline-block; font-size: 1.05cqw; font-weight: 800; letter-spacing: .08em;
+    color: var(--bg); background: var(--accent2); padding: 0.25cqw 0.7cqw; border-radius: 0.4cqw; margin-bottom: 0.5cqw;
+  }
+  .row .title { font-size: 1.9cqw; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .meta { font-size: 1.25cqw; color: var(--muted); margin-top: 0.2cqw; }
+  .row .prog { width: 14cqw; height: 0.6cqw; background: rgba(255,255,255,.12); border-radius: 1cqw; overflow: hidden; }
+  .row .prog i { display: block; height: 100%; background: var(--accent); }
+
+  .row.on {
+    background: var(--row); border-left-color: var(--accent);
+    box-shadow: 0 0 0 0.18cqw var(--accent), 0 0.6cqw 2.4cqw rgba(0,0,0,.5);
+  }
+  .row.on .num { color: var(--accent); }
+
+  .np { position: relative; z-index: 2; margin-top: 1.6cqw; display: flex; align-items: center; gap: 1.6cqw;
+        background: rgba(0,0,0,.35); border-radius: 0.8cqw; padding: 1cqw 1.6cqw; }
+  .np .npnum { font-family: 'VT323', monospace; font-size: 2.6cqw; color: var(--accent); }
+  .np .npmid { flex: 1; min-width: 0; }
+  .np .npmid .t { font-size: 1.7cqw; font-weight: 700; color: var(--text); }
+  .np .npmid .s { font-size: 1.2cqw; color: var(--muted); }
+  .np .npbar { width: 22cqw; height: 0.7cqw; background: rgba(255,255,255,.14); border-radius: 1cqw; overflow: hidden; }
+  .np .npbar i { display: block; height: 100%; width: 38%; background: var(--accent); }
+  .np .btn { font-size: 1.4cqw; font-weight: 800; color: var(--bg); background: var(--accent); border-radius: 0.5cqw; padding: 0.6cqw 1.1cqw; white-space: nowrap; }
+</style>
+</head>
+<body>
+  <div class="page-head">
+    <h1>Sam's TV Guide — three reskin directions</h1>
+    <p>Same fake guide, three palettes. The highlighted row (Elf) shows the "immersive focus" treatment — the focused channel tints the background. All colors are solid hex/rgba (no color-mix), so they'll render the same on the Frame's Chromium-85 webview. Pick a direction; nothing here touches the real app yet.</p>
+  </div>
+
+  <!-- A -->
+  <div class="variant">
+    <div class="cap"><b>A · Warm Prevue</b><span>navy grid · amber/gold accent · coral tags — cozy, nostalgic</span></div>
+    <div class="tv var-a">
+      <div class="art"></div><div class="scrim"></div>
+      <div class="safe">
+        <div class="topbar"><div class="wordmark">SAM'S <b>TV GUIDE</b></div><div class="clock">7:42 PM</div></div>
+        <div class="rows">
+          <div class="row"><div class="num">101</div><div class="mid"><span class="cat">RETRO</span><div class="title">Big Trouble in Little China</div><div class="meta">1986 · 1h 39m</div></div><div class="prog"><i style="width:22%"></i></div></div>
+          <div class="row alt"><div class="num">110</div><div class="mid"><span class="cat">COMEDY</span><div class="title">When Harry Met Sally…</div><div class="meta">1989 · 1h 36m</div></div><div class="prog"><i style="width:61%"></i></div></div>
+          <div class="row on"><div class="num">191</div><div class="mid"><span class="cat">CINEMA</span><div class="title">Elf</div><div class="meta">2003 · 1h 37m</div></div><div class="prog"><i style="width:15%"></i></div></div>
+          <div class="row alt"><div class="num">142</div><div class="mid"><span class="cat">CRIME</span><div class="title">GoodFellas</div><div class="meta">1990 · 2h 25m</div></div><div class="prog"><i style="width:48%"></i></div></div>
+          <div class="row"><div class="num">205</div><div class="mid"><span class="cat">ACTION</span><div class="title">Iron Man</div><div class="meta">2008 · 2h 06m</div></div><div class="prog"><i style="width:8%"></i></div></div>
+          <div class="row alt"><div class="num">299</div><div class="mid"><span class="cat">WEATHER</span><div class="title">Local Forecast</div><div class="meta">Live · Minneapolis</div></div><div class="prog"><i style="width:0%"></i></div></div>
+        </div>
+        <div class="np"><div class="npnum">191</div><div class="npmid"><div class="t">Elf</div><div class="s">CINEMA · 2003 · starts 7:30 PM</div></div><div class="npbar"><i></i></div><div class="btn">▌▌ PAUSE</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- B -->
+  <div class="variant">
+    <div class="cap"><b>B · Neon Dusk</b><span>near-black navy · cyan accent · magenta tags — arcade / vaporfutur</span></div>
+    <div class="tv var-b">
+      <div class="art"></div><div class="scrim"></div>
+      <div class="safe">
+        <div class="topbar"><div class="wordmark">SAM'S <b>TV GUIDE</b></div><div class="clock">7:42 PM</div></div>
+        <div class="rows">
+          <div class="row"><div class="num">101</div><div class="mid"><span class="cat">RETRO</span><div class="title">Big Trouble in Little China</div><div class="meta">1986 · 1h 39m</div></div><div class="prog"><i style="width:22%"></i></div></div>
+          <div class="row alt"><div class="num">110</div><div class="mid"><span class="cat">COMEDY</span><div class="title">When Harry Met Sally…</div><div class="meta">1989 · 1h 36m</div></div><div class="prog"><i style="width:61%"></i></div></div>
+          <div class="row on"><div class="num">191</div><div class="mid"><span class="cat">CINEMA</span><div class="title">Elf</div><div class="meta">2003 · 1h 37m</div></div><div class="prog"><i style="width:15%"></i></div></div>
+          <div class="row alt"><div class="num">142</div><div class="mid"><span class="cat">CRIME</span><div class="title">GoodFellas</div><div class="meta">1990 · 2h 25m</div></div><div class="prog"><i style="width:48%"></i></div></div>
+          <div class="row"><div class="num">205</div><div class="mid"><span class="cat">ACTION</span><div class="title">Iron Man</div><div class="meta">2008 · 2h 06m</div></div><div class="prog"><i style="width:8%"></i></div></div>
+          <div class="row alt"><div class="num">299</div><div class="mid"><span class="cat">WEATHER</span><div class="title">Local Forecast</div><div class="meta">Live · Minneapolis</div></div><div class="prog"><i style="width:0%"></i></div></div>
+        </div>
+        <div class="np"><div class="npnum">191</div><div class="npmid"><div class="t">Elf</div><div class="s">CINEMA · 2003 · starts 7:30 PM</div></div><div class="npbar"><i></i></div><div class="btn">▌▌ PAUSE</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- A + touch of B -->
+  <div class="variant">
+    <div class="cap"><b>A + a touch of B</b><span>warm base &amp; amber focus, with ONE neon (cyan) accent on category tags — my pick</span></div>
+    <div class="tv var-ab">
+      <div class="art"></div><div class="scrim"></div>
+      <div class="safe">
+        <div class="topbar"><div class="wordmark">SAM'S <b>TV GUIDE</b></div><div class="clock">7:42 PM</div></div>
+        <div class="rows">
+          <div class="row"><div class="num">101</div><div class="mid"><span class="cat">RETRO</span><div class="title">Big Trouble in Little China</div><div class="meta">1986 · 1h 39m</div></div><div class="prog"><i style="width:22%"></i></div></div>
+          <div class="row alt"><div class="num">110</div><div class="mid"><span class="cat">COMEDY</span><div class="title">When Harry Met Sally…</div><div class="meta">1989 · 1h 36m</div></div><div class="prog"><i style="width:61%"></i></div></div>
+          <div class="row on"><div class="num">191</div><div class="mid"><span class="cat">CINEMA</span><div class="title">Elf</div><div class="meta">2003 · 1h 37m</div></div><div class="prog"><i style="width:15%"></i></div></div>
+          <div class="row alt"><div class="num">142</div><div class="mid"><span class="cat">CRIME</span><div class="title">GoodFellas</div><div class="meta">1990 · 2h 25m</div></div><div class="prog"><i style="width:48%"></i></div></div>
+          <div class="row"><div class="num">205</div><div class="mid"><span class="cat">ACTION</span><div class="title">Iron Man</div><div class="meta">2008 · 2h 06m</div></div><div class="prog"><i style="width:8%"></i></div></div>
+          <div class="row alt"><div class="num">299</div><div class="mid"><span class="cat">WEATHER</span><div class="title">Local Forecast</div><div class="meta">Live · Minneapolis</div></div><div class="prog"><i style="width:0%"></i></div></div>
+        </div>
+        <div class="np"><div class="npnum">191</div><div class="npmid"><div class="t">Elf</div><div class="s">CINEMA · 2003 · starts 7:30 PM</div></div><div class="npbar"><i></i></div><div class="btn">▌▌ PAUSE</div></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

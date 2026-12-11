@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Tizen web-app manifest for the Nostalgex TV tuner, sideloaded onto a Samsung
+  Frame (Tizen 6.5). This wraps the existing self-host web tuner (web-tuner.html +
+  plex-tuner.html, from the selfhost Vite build) in a Tizen .wgt package.
+
+  IDs are deliberately NEW and distinct from the CleanFrame app that shares this TV:
+    CleanFrame : package nClrkHome1, app nClrkHome1.FrameHome, widget https://local.frame-home/app
+    Nostalgex  : package NstlgxTnr1, app NstlgxTnr1.Nostalgex, widget https://local.nostalgex-tuner/app
+  Signed with the existing "FrameHome" Samsung TV certificate profile (no new certs).
+-->
+<widget xmlns="http://www.w3.org/ns/widgets"
+        xmlns:tizen="http://tizen.org/ns/widgets"
+        id="https://local.nostalgex-tuner/app"
+        version="1.0.0"
+        viewmodes="maximized">
+
+  <tizen:application id="NstlgxTnr1.Nostalgex"
+                     package="NstlgxTnr1"
+                     required_version="6.0"/>
+
+  <tizen:profile name="tv"/>
+
+  <name>Sam's TV Guide</name>
+  <icon src="icon.png"/>
+  <content src="web-tuner.html"/>
+
+  <!-- The tuner streams directly from the user's Plex/Jellyfin/Emby server and signs
+       in via plex.tv, so the app must be allowed to reach arbitrary hosts. -->
+  <tizen:privilege name="http://tizen.org/privilege/internet"/>
+  <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+
+  <access origin="*" subdomains="true"/>
+  <tizen:allow-navigation>*</tizen:allow-navigation>
+
+  <!-- Mirrors the self-host nginx CSP: own scripts/styles, but img/media/connect may
+       reach the LAN media server (http) and plex.tv (https). -->
+  <tizen:content-security-policy>default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: http: https:; media-src 'self' blob: data: http: https:; connect-src 'self' http: https: ws: wss:; worker-src 'self' blob:; object-src 'none'</tizen:content-security-policy>
+
+  <tizen:setting screen-orientation="landscape"
+                 context-menu="disable"
+                 background-support="disable"
+                 encryption="disable"
+                 install-location="auto"
+                 hwkey-event="enable"/>
+
+</widget>

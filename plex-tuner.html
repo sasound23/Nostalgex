@@ -3,7 +3,434 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Nostalgex</title>
+<script>
+  /* Tizen TV (sideloaded Frame build) first-run defaults, set BEFORE the tuner reads
+     them. Retro CRT mode forces the video to 4:3 + object-fit:cover with an infinite
+     flicker animation, which the TV's hardware video plane mishandles (wrong proportion,
+     oscillation); and a TV app should start with sound. Only set when unset, so the
+     viewer's own later toggle always wins. No-op in a normal browser (guarded by tizen). */
+  (function () {
+    if (!window.tizen) return;
+    document.documentElement.classList.add('tizen-tv');
+    // Settings rail in title case, as in mockup v6 ("Playback & Picture", not "PLAYBACK & PICTURE").
+    document.addEventListener('DOMContentLoaded', function () {
+      var items = document.querySelectorAll('.config-rail-item');
+      for (var i = 0; i < items.length; i++) {
+        items[i].textContent = items[i].textContent.trim().toLowerCase().replace(/(^|[\s&])([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); });
+      }
+    });
+    try {
+      if (localStorage.getItem('plex90_retro_mode') === null) localStorage.setItem('plex90_retro_mode', 'false');
+      if (localStorage.getItem('plex90_sound_on') === null) localStorage.setItem('plex90_sound_on', 'true');
+    } catch (e) {}
+  })();
+</script>
+<title>Sam's TV Guide</title>
+<style id="tv-skin">
+  /* Sam's TV Guide - sideloaded Frame build: rename, de-brand, de-clutter. Scoped to the
+     TV via html.tizen-tv so a normal browser (the upstream web build) is untouched. */
+  .tv-wordmark, .tv-gear { display: none; }
+  html.tizen-tv .player-logo { display: flex; align-items: center; gap: 12px; }
+  html.tizen-tv .brand-logo { display: none; }
+  html.tizen-tv .tv-wordmark {
+    display: inline-flex; align-items: center;
+    font-family: 'VT323', 'Press Start 2P', monospace;
+    font-size: 36px; letter-spacing: 1px; color: #ffd700;
+    text-shadow: 0 0 14px rgba(255,215,0,0.45); line-height: 1; white-space: nowrap;
+  }
+  html.tizen-tv .tv-gear {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 42px; height: 42px; padding: 0;
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,215,0,0.45);
+    border-radius: 8px; color: #ffd700; font-size: 24px; line-height: 1; cursor: pointer;
+  }
+  /* Middle options column, runtime bar, Up Next, and the coffee button - all off on the TV. */
+  html.tizen-tv .v-toolbar,
+  html.tizen-tv .info-progress-wrap,
+  html.tizen-tv #info-upnext,
+  html.tizen-tv .v-coffee { display: none !important; }
+  /* Settings panel: hide the branded SUPPORT rail/tab and the Buy-Me-a-Coffee footer. */
+  html.tizen-tv #rail-support,
+  html.tizen-tv #tab-support,
+  html.tizen-tv .config-footer-hint { display: none !important; }
+  /* The SETTINGS row in the guide gets the same full cyan highlight a channel row gets when focused,
+     so it's clearly "selected" (the default focus styling targets channel-only children it lacks). */
+  /* This TV's Chromium 85 has no color-mix(): any declaration using it is dropped entirely. The
+     stock .grid-row.focused highlight is built on color-mix (its background and glow), so on a promo
+     row -- which has no program cell to fall back on the way channel rows do -- it renders as nothing.
+     Give the focused SETTINGS row a solid cyan fill + ring so it clearly reads as selected. */
+  /* Highlighted, the SETTINGS row keeps light text on a lifted navy with an amber outline (Sam
+     2026-12-10: black text on the dark row was hard to read). */
+  html.tizen-tv #grid-body .grid-row--promo.focused { background: transparent !important; box-shadow: none !important; }
+  html.tizen-tv #grid-body .grid-row--promo.focused .grid-promo-content {
+    background: #26306A !important; box-shadow: inset 0 0 0 3px #F5B301 !important;
+  }
+  html.tizen-tv .grid-row--promo.focused .grid-promo-text { color: #FFFFFF !important; }
+  html.tizen-tv .grid-row--promo.focused .grid-promo-eyebrow,
+  html.tizen-tv .grid-row--promo.focused .grid-promo-arrow { color: #F5B301 !important; }
+  /* Overscan safe-area: the Frame crops the outer edges of the panel. Measured: the wordmark sat at
+     y=42 and the Settings panel header at y=8 -- both inside the crop. Push the wordmark/gear in from
+     the top-left, and push the whole Settings panel down so its header and CLOSE button are visible. */
+  html.tizen-tv .player-logo { top: 64px; left: 56px; }
+  html.tizen-tv .config-overlay { justify-content: flex-start; padding-top: 56px; box-sizing: border-box; }
+  /* The CLOSE button is absolutely placed at the panel's top-right (y=20), still inside the crop. */
+  html.tizen-tv .config-close { top: 60px !important; }
+  /* Guide layout: cap the player screen to the viewport so the preview stays a fixed top half and the
+     guide scrolls INSIDE its own half. Without this the screen grew to ~1350px (tall info panel + full
+     guide) and overflowed 1080, so navigating down scrolled the whole page and dragged the wordmark and
+     preview off the top -- and the preview size drifted, being 50% of a variable-height parent. Verified
+     on-device: top stays put, grid-body scrolls internally. */
+  html.tizen-tv .player-screen.layout-side { height: 100vh; max-height: 100vh; overflow: hidden; }
+  /* The player-screen is position:fixed with no width, so it shrink-wraps to its content. When the
+     weather channel empties the <video> (it draws on a canvas instead), that content collapses and
+     the whole box shrank to ~797px -- the picture and guide squeezed into the left with black on the
+     right. Pin it to the full viewport width so no channel can collapse the layout. */
+  html.tizen-tv .player-screen.layout-side { width: 100vw; left: 0; }
+  html.tizen-tv .player-screen.layout-side .video-area { overflow: hidden; }
+  html.tizen-tv .player-screen.layout-side .guide-grid { min-height: 0; }
+  /* Sam reaches Settings from the SETTINGS rows slotted through the guide, so drop the top-corner gear. */
+  html.tizen-tv .tv-gear { display: none; }
+  /* Larger wordmark for the full-screen loading and connect screens (replaces the Nostalgex logo there). */
+  html.tizen-tv .tv-wordmark--big { display: flex; font-size: 56px; }
+  /* Preview panel: show the full channel name as its own line between the wordmark and the
+     poster (Sam 2026-12-08). The fixed corner wordmark sits at the top-left, so push the line
+     down clear of it, with room below before the poster/title. Drop only the star rating. */
+  html.tizen-tv #info-channel-tag {
+    display: block;
+    font-family: var(--guide-font-display), var(--guide-font), monospace;
+    font-size: 30px; letter-spacing: 0.03em; line-height: 1.15;
+    margin-top: 72px; margin-bottom: 20px; white-space: normal;
+  }
+  html.tizen-tv .info-rating { display: none; }
+  /* With the tag and stars gone there's room: bigger poster and a longer synopsis before it clips. */
+  html.tizen-tv { --info-poster: 165; }
+  html.tizen-tv .info-description { -webkit-line-clamp: 6; margin-bottom: calc(10 * var(--pt)); }
+
+  /* ===== Sam's TV Guide reskin: warm navy + amber palette (guide-mockup v6). TV-only and fully
+     reversible -- the web build never sets html.tizen-tv. Solid colors only: this TV's Chromium 85
+     drops any rule using color-mix(), so the stock cyan focus wash/glow already renders as nothing
+     on-device; the focused row below is given a solid amber fill instead. ===== */
+  html.tizen-tv {
+    --bg: #0E1530;              /* warm navy canvas (was near-black #080810) */
+    --yellow: #F5B301;          /* amber accent -> recolors header, time slots, channel-col heading */
+    --cursor-cyan: 245, 179, 1; /* the program-cursor cell goes amber instead of cyan */
+    /* Clean Techno (Sam's pick 2026-12-08): Quantico = display (channel names, brand),
+       Electrolize = body (numbers, titles, times). Faces vendored in tuner/fonts.css. */
+    --guide-font: 'Electrolize';
+    --guide-font-display: 'Quantico';
+    --guide-row-scale: 0.95;   /* bigger rows, fewer on screen (0.74 was stock) */
+  }
+  html.tizen-tv .guide-grid { --guide-scale: var(--guide-row-scale); }
+  html.tizen-tv .grid-program { border-radius: 8px; }
+  html.tizen-tv .grid-row.focused { border-radius: 10px; }
+  /* Amber channel numbers (the mockup's left number column). */
+  html.tizen-tv .grid-ch-num { color: #F5B301; }
+  /* Warm the guide surfaces so the rows read as deep navy rather than black. */
+  html.tizen-tv .grid-header { background: rgba(14,21,48,0.72); border-bottom-color: rgba(245,179,1,0.25); }
+  html.tizen-tv .grid-row:nth-child(odd)  { background: rgba(255,255,255,0.03); }
+  html.tizen-tv .grid-row:nth-child(even) { background: rgba(8,10,26,0.35); }
+  /* Focused row: solid amber fill + accent bar + ring, matching the mockup's lifted amber block.
+     (A solid fill is required -- the base rule's color-mix background is dropped on the TV.) */
+  /* Clean Techno: display face on channel names + brand, body face on numbers/titles/times. */
+  html.tizen-tv .grid-ch-name { font-family: var(--guide-font-display), var(--guide-font), monospace; }
+  html.tizen-tv .grid-ch-num,
+  html.tizen-tv .grid-program,
+  html.tizen-tv .grid-time-slot { font-family: var(--guide-font), monospace; }
+  html.tizen-tv .tv-wordmark { font-family: var(--guide-font-display), var(--guide-font), monospace; }
+
+  /* ===== Playback controls menu. The Frame One Remote has only a d-pad, OK and Back -- no
+     colour buttons -- so Down opens this bar over the fullscreen video, Left/Right move between
+     Play-Pause / Subtitles / Audio, OK presses one, Up or Back closes. It lives inside
+     #video-container so it paints above fullscreen video (the fullscreen element is that
+     container), and uses solid colours only because this TV's Chromium 85 drops color-mix().
+     TV-only; the web build keeps its own controls. ===== */
+  .tv-controls { display: none; }
+  html.tizen-tv .tv-controls {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    display: flex; flex-direction: column; align-items: center; gap: 22px;
+    padding: 48px 56px 60px;
+    background: linear-gradient(transparent, rgba(8,10,26,0.92));
+    z-index: 40; opacity: 0; visibility: hidden; pointer-events: none;
+    transition: opacity 0.22s, visibility 0s linear 0.22s;
+  }
+  html.tizen-tv .tv-controls.visible {
+    opacity: 1; visibility: visible; pointer-events: auto;
+    transition: opacity 0.22s, visibility 0s;
+  }
+  html.tizen-tv .tv-controls-title {
+    font-family: var(--guide-font-display), monospace; color: #F5B301;
+    font-size: 24px; letter-spacing: 1px;
+  }
+  html.tizen-tv .tv-controls-row { display: flex; gap: 28px; }
+  html.tizen-tv .tvc-btn {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    min-width: 230px; padding: 28px 24px;
+    background: rgba(255,255,255,0.07); border: 2px solid rgba(255,255,255,0.18);
+    border-radius: 16px; color: #e8ecf7; cursor: pointer;
+    font-family: var(--guide-font), monospace;
+  }
+  html.tizen-tv .tvc-btn .tvc-ico { font-size: 40px; line-height: 1; }
+  html.tizen-tv .tvc-btn .tvc-lbl { font-size: 20px; letter-spacing: 0.06em; }
+  html.tizen-tv .tvc-btn--disabled { opacity: 0.45; }
+  html.tizen-tv .tvc-btn.focused {
+    background: rgba(245,179,1,0.22); border-color: #F5B301; color: #fff;
+    box-shadow: 0 0 0 3px #F5B301, 0 0 20px rgba(245,179,1,0.5);
+  }
+  html.tizen-tv .tv-controls-hint {
+    font-family: var(--guide-font), monospace; font-size: 16px;
+    letter-spacing: 0.08em; color: rgba(255,255,255,0.5);
+  }
+
+  /* ===== Sam's TV Guide v6 (tizen/refs/guide-mockup-v6.html): Guide, Watching, Settings.
+     TV-only. Chromium 85 on the Frame: no color-mix(), no aspect-ratio, no inset shorthand, so
+     everything below uses solid colours and explicit sizes. ===== */
+  .tv-clock, .tv-legend, .info-tv-time, .info-tv-cat, .tvc-badge, .tvc-info, .tvc-pbar, .tvc-ptime { display: none; }
+  .tv-wm-accent { color: inherit; }
+
+  /* -- Header: SAM'S TV GUIDE (GUIDE in amber) top left, time and date top right -- */
+  html.tizen-tv .tv-wordmark {
+    font-family: var(--guide-font-display), sans-serif; font-weight: 700;
+    font-size: 40px; letter-spacing: 0.14em; text-transform: uppercase; color: #F2F3F7; text-shadow: none;
+  }
+  html.tizen-tv .tv-wordmark--big { font-size: 60px; }
+  html.tizen-tv .tv-wm-accent { color: #F5B301; margin-left: 0.35em; }
+  html.tizen-tv .tv-clock {
+    display: block; position: fixed; top: 52px; right: 64px; z-index: 20; text-align: right;
+    font-family: var(--guide-font), sans-serif; color: #F2F3F7;
+  }
+  html.tizen-tv .tv-clock-time { font-size: 36px; line-height: 1.1; }
+  html.tizen-tv .tv-clock-date { font-size: 20px; color: #9AA3C0; }
+  html.tizen-tv .clock-display { display: none !important; }
+  html.tizen-tv #weather-actions .nx-btn { background: #F5B301; color: #1A1400; border-color: #FFE08A; font-size: 28px; padding: 18px 36px; }
+  html.tizen-tv .player-screen.layout-side { background: #0E1530; }
+
+  /* -- Guide top: info card (poster left of the text) and the live preview card on the right -- */
+  html.tizen-tv .player-screen.layout-side .video-area {
+    box-sizing: border-box; padding: 124px 56px 18px; gap: 24px; background: #0E1530;
+  }
+  html.tizen-tv .player-screen.layout-side.has-channel .info-panel {
+    flex: 1 1 auto; width: auto; min-width: 0; box-sizing: border-box;
+    padding: 26px 30px; justify-content: center; border: 0; border-radius: 16px;
+    background: linear-gradient(120deg, #1C2550 0%, #0E1530 100%);
+    box-shadow: 0 12px 44px rgba(0,0,0,0.5);
+  }
+  html.tizen-tv .player-screen.layout-side .video-container {
+    flex: 0 0 700px; width: 700px; height: 394px; box-sizing: border-box;
+    border-radius: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,0.1); background: #0b1a2b;
+  }
+  html.tizen-tv .video-container:fullscreen { border-radius: 0 !important; border: 0 !important; width: 100% !important; height: 100% !important; }
+  html.tizen-tv .video-container:-webkit-full-screen { border-radius: 0 !important; border: 0 !important; width: 100% !important; height: 100% !important; }
+  html.tizen-tv #info-channel-tag {
+    font-size: 22px; letter-spacing: 0.06em; margin: 0 0 14px; line-height: 1.1;
+  }
+  html.tizen-tv .info-main { gap: 26px; align-items: flex-start; }
+  html.tizen-tv .info-poster {
+    width: 182px; height: 273px; flex: 0 0 182px; border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.12); object-fit: cover;
+  }
+  html.tizen-tv .info-text { font-family: var(--guide-font), sans-serif; min-width: 0; }
+  html.tizen-tv .info-title {
+    font-family: var(--guide-font-display), sans-serif; font-weight: 700; font-size: 46px; line-height: 1.05;
+    color: #F5B301; letter-spacing: 0; text-shadow: none;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  }
+  html.tizen-tv .info-episode-title { font-family: var(--guide-font), sans-serif; font-size: 24px; color: #F2F3F7; }
+  html.tizen-tv .info-meta-row { display: none !important; }
+  html.tizen-tv .info-tv-time { display: block; font-size: 26px; color: #F2F3F7; margin-top: 10px; }
+  html.tizen-tv .info-tv-cat { display: block; font-size: 20px; color: #9AA3C0; letter-spacing: 0.05em; margin-top: 4px; }
+  html.tizen-tv .info-description {
+    font-family: var(--guide-font), sans-serif; font-size: 22px; line-height: 1.36; color: #dfe3ef;
+    margin-top: 12px; -webkit-line-clamp: 4;
+  }
+
+  /* -- Guide grid: amber number cell, name cell, blocks coloured by kind, the focused block amber -- */
+  html.tizen-tv .guide-grid {
+    background: #0E1530; border-top: 0; box-sizing: border-box; padding: 0 56px 12px 36px;
+    --g-col: 380px; position: relative;
+  }
+  html.tizen-tv .grid-stripe-overlay { left: 36px; }
+  html.tizen-tv .grid-header { background: transparent; border-bottom: 0; }
+  html.tizen-tv .grid-channel-col {
+    font-size: 0; display: flex; align-items: center; padding-left: 14px;
+    font-family: var(--guide-font-display), sans-serif; font-weight: 700;
+  }
+  html.tizen-tv .grid-channel-col::before { content: "\25C0"; font-size: 18px; color: #F5B301; margin-right: 10px; }
+  html.tizen-tv .grid-channel-col::after { content: "TODAY  \25B6"; font-size: 22px; color: #F2F3F7; white-space: pre; }
+  html.tizen-tv .grid-time-slot {
+    font-size: 22px; color: #9AA3C0; border-left: 1px solid rgba(255,255,255,0.12);
+    padding-left: 12px; display: flex; align-items: center;
+  }
+  html.tizen-tv .grid-row,
+  html.tizen-tv .grid-row:nth-child(odd),
+  html.tizen-tv .grid-row:nth-child(even),
+  html.tizen-tv .grid-row.active,
+  html.tizen-tv .grid-row.focused,
+  html.tizen-tv .grid-row.focused.grid-row--has-cursor {
+    background: transparent; border-bottom: 6px solid transparent; box-sizing: border-box; box-shadow: none; border-radius: 0;
+  }
+  html.tizen-tv .grid-row-channel { padding: 0; gap: 0; margin-right: 6px; align-items: stretch; }
+  html.tizen-tv .grid-ch-num {
+    flex: 0 0 104px; min-width: 0; display: flex; align-items: center; justify-content: center;
+    background: #141C3C; border-radius: 8px 0 0 8px;
+    font-family: var(--guide-font-display), sans-serif; font-weight: 700; font-size: 36px; color: #F5B301 !important;
+  }
+  html.tizen-tv .grid-ch-name {
+    flex: 1 1 auto; display: flex; align-items: center; min-width: 0;
+    background: #141C3C; border-left: 1px solid rgba(255,255,255,0.07); border-radius: 0 8px 8px 0;
+    padding: 0 14px; font-size: 21px; color: #C7CEE3;
+  }
+  html.tizen-tv .grid-row.focused .grid-ch-num,
+  html.tizen-tv .grid-row.focused .grid-ch-name { background: #26306A; }
+  html.tizen-tv .grid-row.focused .grid-ch-name { color: #fff !important; }
+  html.tizen-tv .grid-program {
+    border-left: 0; border-right: 6px solid transparent; background-clip: padding-box;
+    border-radius: 8px; padding: 0 14px; font-size: 24px; color: #fff;
+  }
+  html.tizen-tv .grid-program--sliver { padding: 0; border-right-width: 2px; }
+  /* Guide blocks are coloured by the channel's genre (Sam, 2026-12-10; see guideGenre). The selected block stays
+     bright amber #F5B301, so Holiday is a dark amber that reads as a different colour. */
+  html.tizen-tv .grid-row .grid-program[data-kind="comedy"]  { background-color: #15707C !important; }
+  html.tizen-tv .grid-row .grid-program[data-kind="action"]  { background-color: #1E7A3E !important; }
+  html.tizen-tv .grid-row .grid-program[data-kind="crime"]   { background-color: #8A2B3A !important; }
+  html.tizen-tv .grid-row .grid-program[data-kind="drama"]   { background-color: #8A5A2B !important; }
+  html.tizen-tv .grid-row .grid-program[data-kind="scifi"]   { background-color: #2F5F9E !important; }
+  html.tizen-tv .grid-row .grid-program[data-kind="retro"]   { background-color: #5B3A91 !important; }
+  html.tizen-tv .grid-row .grid-program[data-kind="holiday"] { background-color: #94570A !important; }
+  html.tizen-tv .grid-row .grid-program[data-kind="kids"]    { background-color: #A0479E !important; }
+  html.tizen-tv .grid-row .grid-program[data-kind="weather"] { background-color: #4A5A6A !important; }
+  html.tizen-tv .grid-row.focused .grid-program.grid-program--cursor,
+  html.tizen-tv .grid-row.focused:not(.grid-row--has-cursor) .grid-program.now-playing {
+    background-color: #F5B301 !important; color: #1A1400 !important; font-weight: 700;
+    outline: 3px solid #FFE08A; outline-offset: -3px; box-shadow: 0 8px 26px rgba(0,0,0,0.5); border-radius: 8px;
+  }
+  html.tizen-tv .grid-row--promo .grid-promo-content { background: #141C3C; border-radius: 8px; }
+  html.tizen-tv .grid-promo-text.grid-promo-text--plain {
+    color: #FFFFFF !important; font-family: var(--guide-font), sans-serif; font-size: 24px; letter-spacing: 0; text-transform: none; font-weight: 500;
+  }
+  /* The guide's picture-only view after a while idle: the picture alone, filling the screen, no clock. */
+  html.tizen-tv body.nx-idle .tv-clock, html.tizen-tv body.nx-idle .tv-legend, html.tizen-tv body.nx-idle .tv-wordmark { visibility: hidden !important; }
+  html.tizen-tv body.nx-idle #video-container {
+    position: fixed !important; left: 0 !important; top: 0 !important; width: 1920px !important; height: 1080px !important;
+    margin: 0 !important; border: 0 !important; border-radius: 0 !important; flex: none !important; transform: none !important;
+  }
+  html.tizen-tv .grid-promo-eyebrow, html.tizen-tv .grid-promo-text, html.tizen-tv .grid-promo-arrow {
+    font-family: var(--guide-font), sans-serif !important; color: #F5B301;
+  }
+  html.tizen-tv .grid-promo-text { font-size: 20px; color: #C7CEE3; }
+  html.tizen-tv .tv-legend {
+    display: flex; gap: 26px; align-items: center; padding: 6px 0 0 14px; flex: 0 0 auto;
+    font-family: var(--guide-font), sans-serif; font-size: 18px; color: #9AA3C0;
+  }
+  html.tizen-tv .tv-legend i { display: inline-block; width: 16px; height: 16px; border-radius: 3px; margin-right: 8px; vertical-align: -2px; }
+  html.tizen-tv .tv-legend .k-comedy { background: #15707C; }
+  html.tizen-tv .tv-legend .k-action { background: #1E7A3E; }
+  html.tizen-tv .tv-legend .k-crime { background: #8A2B3A; }
+  html.tizen-tv .tv-legend .k-drama { background: #8A5A2B; }
+  html.tizen-tv .tv-legend .k-scifi { background: #2F5F9E; }
+  html.tizen-tv .tv-legend .k-retro { background: #5B3A91; }
+  html.tizen-tv .tv-legend .k-holiday { background: #94570A; }
+  html.tizen-tv .tv-legend .k-kids { background: #A0479E; }
+  html.tizen-tv .tv-legend .k-weather { background: #4A5A6A; }
+
+  /* -- Watching: one panel along the bottom (title, meta, progress, buttons) and a channel badge -- */
+  html.tizen-tv .tv-controls {
+    left: 46px; right: 46px; bottom: 46px; align-items: stretch; gap: 0;
+    padding: 28px 34px 26px; border-radius: 20px;
+    background: rgba(8,12,28,0.86); border: 1px solid rgba(255,255,255,0.08);
+  }
+  html.tizen-tv .tv-controls-title { display: none; }
+  html.tizen-tv .tvc-badge {
+    display: block; position: fixed; left: 64px; top: 56px;
+    font-family: var(--guide-font), sans-serif; font-size: 30px; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,0.85);
+  }
+  html.tizen-tv .tvc-info { display: block; font-family: var(--guide-font), sans-serif; }
+  html.tizen-tv .tvc-title { font-family: var(--guide-font-display), sans-serif; font-weight: 700; font-size: 40px; color: #fff; }
+  html.tizen-tv .tvc-meta { font-size: 23px; color: #9AA3C0; margin-left: 18px; }
+  html.tizen-tv .tvc-pbar { display: block; height: 11px; margin: 20px 0 10px; background: rgba(255,255,255,0.18); border-radius: 11px; overflow: hidden; }
+  html.tizen-tv .tvc-pbar i { display: block; height: 100%; width: 0; background: #F5B301; }
+  html.tizen-tv .tvc-ptime {
+    display: flex; justify-content: space-between; font-family: var(--guide-font), sans-serif; font-size: 20px; color: #9AA3C0;
+  }
+  html.tizen-tv .tv-controls-row { justify-content: flex-start; gap: 18px; margin-top: 18px; }
+  html.tizen-tv .tvc-btn {
+    flex-direction: row; min-width: 0; gap: 12px; padding: 14px 26px;
+    background: #1C2550; border: 2px solid rgba(255,255,255,0.08); border-radius: 12px; color: #F2F3F7;
+  }
+  html.tizen-tv .tvc-btn .tvc-ico { font-size: 26px; }
+  html.tizen-tv .tvc-btn .tvc-lbl { font-size: 24px; letter-spacing: 0; text-transform: none; }
+  html.tizen-tv #tvc-subs .tvc-ico, html.tizen-tv #tvc-audio .tvc-ico { display: none; }
+  html.tizen-tv .tvc-btn.focused {
+    background: #F5B301; border-color: #F5B301; color: #0E1530; font-weight: 700;
+    box-shadow: 0 0 0 3px #FFE08A;
+  }
+  html.tizen-tv .tvc-btn--disabled { opacity: 0.6; }
+  html.tizen-tv .tv-controls-hint {
+    position: absolute; right: 34px; bottom: 30px; font-size: 17px; letter-spacing: 0.02em; color: #6b7799;
+  }
+
+  /* -- Settings: full-screen panel, left nav and options; focus is an amber outline on navy -- */
+  html.tizen-tv .config-overlay { background: #0E1530; backdrop-filter: none; padding-top: 0; justify-content: flex-start; }
+  html.tizen-tv .config-panel {
+    width: 100vw; height: 100vh; max-height: none; grid-template-columns: 560px minmax(0, 1fr);
+    font-family: var(--guide-font), sans-serif;
+  }
+  html.tizen-tv .config-rail {
+    padding: 64px 40px 40px 64px; gap: 10px; border-right: 0;
+    background: linear-gradient(180deg, #111A3E 0%, #0A1028 100%);
+  }
+  html.tizen-tv .config-rail .config-header { margin: 0 0 30px 0; }
+  html.tizen-tv .config-rail-title, html.tizen-tv .config-rail-divider { display: none; }
+  html.tizen-tv .config-rail-item {
+    font-family: var(--guide-font), sans-serif; font-size: 28px; letter-spacing: 0.01em; color: #E8ECF7;
+    padding: 14px 18px; border-radius: 10px;
+  }
+  html.tizen-tv .config-rail-item[aria-selected="true"] { background: #1C2550; color: #F5B301; box-shadow: inset 4px 0 0 #F5B301; }
+  html.tizen-tv .config-rail-item:hover,
+  html.tizen-tv .config-rail-item:focus-visible,
+  html.tizen-tv .config-rail-item.focused { background: #1C2550; color: #F5B301; box-shadow: inset 4px 0 0 #F5B301, inset 0 0 0 2px #F5B301; }
+  html.tizen-tv .config-main {
+    padding: 64px 64px 40px 56px; font-family: var(--guide-font), sans-serif;
+    background: linear-gradient(160deg, #121B42 0%, #0E1530 100%);
+  }
+  html.tizen-tv .config-pane-title {
+    font-family: var(--guide-font-display), sans-serif; font-weight: 700; font-size: 40px;
+    letter-spacing: 0.1em; color: #9AA3C0;
+  }
+  html.tizen-tv .config-pane-sub { font-size: 20px; color: #7E88A8; }
+  html.tizen-tv .config-main .chan-link,
+  html.tizen-tv .config-main .cfg-row {
+    font-family: var(--guide-font), sans-serif; background: #141C3C; border: 2px solid transparent;
+    border-radius: 12px; padding: 20px 26px; color: #F2F3F7; letter-spacing: 0.01em; box-shadow: none;
+  }
+  html.tizen-tv .config-main .chan-link { font-size: 26px; }
+  html.tizen-tv .config-main .cfg-row-title { font-size: 26px; color: #F2F3F7; }
+  html.tizen-tv .config-main .cfg-row-desc { font-size: 19px; color: #9AA3C0; }
+  html.tizen-tv .config-main .chan-link-value,
+  html.tizen-tv .config-main .cfg-row-state { color: #F5B301; font-size: 24px; }
+  html.tizen-tv .config-main .chan-link-value::after { content: " \203A"; }
+  html.tizen-tv .config-main .chan-link.kfocus,
+  html.tizen-tv .config-main .chan-link:focus-visible,
+  html.tizen-tv .config-main .cfg-row.kfocus,
+  html.tizen-tv .config-main .cfg-row[data-row-action]:focus,
+  html.tizen-tv .config-main .cfg-row[data-row-action]:focus-visible {
+    background: #1C2550; border-color: #F5B301; outline: none; box-shadow: none; color: #F2F3F7;
+  }
+  html.tizen-tv .config-main .chan-link.kfocus .chan-link-value { color: #F5B301; }
+  html.tizen-tv .config-main .cfg-row.kfocus .cfg-row-title { color: #F2F3F7; }
+  html.tizen-tv .config-main .cfg-row.kfocus .cfg-row-desc { color: #9AA3C0; }
+  html.tizen-tv .config-main .plex-btn {
+    font-family: var(--guide-font), sans-serif; font-size: 22px; color: #F5B301; background: transparent;
+    border: 2px solid rgba(245,179,1,0.45); border-radius: 10px;
+  }
+  html.tizen-tv .config-main .plex-btn:focus,
+  html.tizen-tv .config-main .plex-btn:focus-visible { background: #F5B301; color: #0E1530; border-color: #F5B301; outline: none; box-shadow: none; }
+  html.tizen-tv .config-version { color: #6b7799; }
+  html.tizen-tv .config-close {
+    font-family: var(--guide-font), sans-serif; font-size: 18px; color: #F5B301; background: transparent;
+    border: 2px solid rgba(245,179,1,0.6); border-radius: 10px; right: 64px !important;
+  }
+  html.tizen-tv .config-close:focus, html.tizen-tv .config-close:focus-visible { background: #F5B301; color: #0E1530; outline: none; }
+</style>
 <!-- Filled in by Vite from VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY (.env.local, or the
      Vercel project env). Left as placeholders when unset, which turns enrichment off.
      The anon key is public by design; row level security on media_enrichments is the
@@ -2024,10 +2451,10 @@
   }
   .grid-promo-text { overflow: hidden; text-overflow: ellipsis; }
   .grid-promo-arrow { opacity: 0.85; flex-shrink: 0; }
-  .grid-row--promo[data-promo="email"] .grid-promo-content { color: rgba(0,196,255,0.9); }
-  .grid-row--promo[data-promo="email"] .grid-promo-dot { background: #00C4FF; box-shadow: 0 0 6px #00C4FF; }
-  .grid-row--promo[data-promo="coffee"] .grid-promo-content { color: rgba(255,230,0,0.9); }
-  .grid-row--promo[data-promo="coffee"] .grid-promo-dot { background: #FFE500; box-shadow: 0 0 6px #FFE500; }
+  .grid-row--promo[data-promo-type="email"] .grid-promo-content { color: rgba(0,196,255,0.9); }
+  .grid-row--promo[data-promo-type="email"] .grid-promo-dot { background: #00C4FF; box-shadow: 0 0 6px #00C4FF; }
+  .grid-row--promo[data-promo-type="coffee"] .grid-promo-content { color: rgba(255,230,0,0.9); }
+  .grid-row--promo[data-promo-type="coffee"] .grid-promo-dot { background: #FFE500; box-shadow: 0 0 6px #FFE500; }
   /* Seasonal invitation: one channel row tall, outlined, nothing else in the grid changes */
   .grid-row--seasonal {
     height: 64px;
@@ -3707,6 +4134,9 @@
      music under it), under the failure card, the static and every overlay. The button on the no-location card is for a TV browser with no keys. */
   #weather-screen { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #0a0a1a; z-index: 2; }
   #weather-screen.on { display: block; }
+  #wx-backdrop { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; background: #0a0a1a; }
+  html.tizen-tv #weather-screen.on ~ #wx-backdrop.ok { display: block; }
+  html.tizen-tv #weather-screen.on.wx-has-backdrop { background: transparent; }
   #weather-actions { display: none; position: absolute; left: 0; right: 0; bottom: 14%; z-index: 4; justify-content: center; }
   #weather-actions.on { display: flex; }
   .wx-actions { display: flex; gap: 12px; flex-wrap: wrap; }
@@ -3898,8 +4328,12 @@
 
   <!-- CORNER LOGO -->
   <div class="player-logo">
-    <img src="./tuner/logo/nostalgex-white.svg" alt="Nostalgex">
+    <img class="brand-logo" src="./tuner/logo/nostalgex-white.svg" alt="Nostalgex">
+    <span class="tv-wordmark">Sam's TV <span class="tv-wm-accent">Guide</span></span>
+    <button class="tv-gear" type="button" onclick="showConfig()" aria-label="Open settings" title="Settings">&#9881;</button>
   </div>
+  <!-- Sam's TV Guide: the time and date at the top right of the guide (TV only). -->
+  <div class="tv-clock" id="tv-clock" aria-hidden="true"><div class="tv-clock-time" id="tv-clock-time"></div><div class="tv-clock-date" id="tv-clock-date"></div></div>
   <!-- The top bar's loading notice (UPDATING LIBRARY, GUIDE READY), between the wordmark and SETTINGS. A phone's own is in its top bar. -->
   <div class="top-notice" id="top-notice" role="status" aria-live="polite" hidden></div>
 
@@ -4001,6 +4435,8 @@
           <div class="info-title" id="info-title"></div>
           <div class="info-episode-title" id="info-episode-title"></div>
           <div class="info-meta-row" id="info-meta-row"></div>
+          <div class="info-tv-time" id="info-tv-time"></div>
+          <div class="info-tv-cat" id="info-tv-cat"></div>
           <div class="info-description" id="info-description"></div>
         </div>
       </div>
@@ -4111,6 +4547,8 @@
       <!-- The weather channel (CH 299): drawn by the page, over the video. See WEATHER CHANNEL in the script. -->
       <canvas id="weather-screen" width="1920" height="1080" role="img" aria-label="Local weather: current conditions, today's forecast, the 5-day forecast and radar"></canvas>
       <div id="weather-actions"><button class="nx-btn" type="button" onclick="wxOpenSettings()">SET LOCATION</button></div>
+      <!-- Frame TV only: the National Weather Service radar loop behind the weather panels (wxBackdropTick). -->
+      <img id="wx-backdrop" alt="" decoding="async">
       <!-- The weather channel's music: one original loop, quiet, on the SOUND control. Nothing is fetched until the channel is tuned. -->
       <audio id="weather-music" loop preload="none"></audio>
 
@@ -4119,7 +4557,8 @@
 
       <!-- Loading library indicator -->
       <div class="loading-library" id="loading-library" style="display: none;">
-        <img class="loading-library-logo" src="./tuner/logo/nostalgex-white.svg" alt="Nostalgex">
+        <img class="loading-library-logo brand-logo" src="./tuner/logo/nostalgex-white.svg" alt="Nostalgex">
+        <span class="tv-wordmark tv-wordmark--big">Sam's TV <span class="tv-wm-accent">Guide</span></span>
         <!-- display:contents on a pointer screen, so the desktop and TV column is
              exactly the flat stack it always was. Touch sizes turn it into one
              card, which is what stops the steps, the status line and the rail
@@ -4163,6 +4602,30 @@
           <button class="fs-ctl" type="button" data-fs="next" aria-label="Next channel">CH +</button>
           <button class="fs-ctl" type="button" data-fs="sound" aria-label="Sound">SOUND <span id="fs-sound-val">OFF</span></button>
           <button class="fs-ctl" type="button" data-fs="exit" aria-label="Exit full screen">EXIT FULL SCREEN</button>
+        </div>
+      </div>
+
+      <!-- Playback controls menu (TV): Down opens it over the fullscreen video, d-pad moves
+           between the buttons, OK presses one, Up or Back closes (auto-hides when idle). Inside
+           #video-container so it paints above fullscreen video, like the info overlay. The
+           buttons carry tabindex="-1" and never take real focus: selection is a .focused class,
+           so the global Enter handler never clicks them twice. -->
+      <div class="tv-controls" id="tv-controls" role="dialog" aria-modal="true" aria-label="Playback controls">
+        <div class="tv-controls-title">PLAYBACK</div>
+        <div class="tvc-badge" id="tvc-badge"></div>
+        <div class="tvc-info"><span class="tvc-title" id="tvc-title"></span><span class="tvc-meta" id="tvc-meta"></span></div>
+        <div class="tvc-pbar"><i id="tvc-pfill"></i></div>
+        <div class="tvc-ptime"><span id="tvc-start"></span><span id="tvc-left"></span><span id="tvc-end"></span></div>
+        <div class="tv-controls-row">
+          <button class="tvc-btn" id="tvc-playpause" type="button" tabindex="-1" aria-label="Play or pause">
+            <span class="tvc-ico" id="tvc-playpause-ico">&#10074;&#10074;</span><span class="tvc-lbl" id="tvc-playpause-lbl">PAUSE</span>
+          </button>
+          <button class="tvc-btn" id="tvc-subs" type="button" tabindex="-1" aria-label="Subtitles">
+            <span class="tvc-ico">CC</span><span class="tvc-lbl" id="tvc-subs-lbl">SUBTITLES OFF</span>
+          </button>
+          <button class="tvc-btn" id="tvc-audio" type="button" tabindex="-1" aria-label="Audio track">
+            <span class="tvc-ico">&#9835;</span><span class="tvc-lbl" id="tvc-audio-lbl">AUDIO</span>
+          </button>
         </div>
       </div>
 
@@ -4216,7 +4679,8 @@
          the choices on the right. Which copy shows follows what is on the right (see .setup-copy). -->
     <div class="plex-brand">
       <div class="plex-logo">
-        <img src="./tuner/logo/nostalgex-white.svg" alt="NOSTALGEX">
+        <img class="brand-logo" src="./tuner/logo/nostalgex-white.svg" alt="NOSTALGEX">
+        <span class="tv-wordmark tv-wordmark--big">Sam's TV <span class="tv-wm-accent">Guide</span></span>
       </div>
       <div class="setup-copy">
         <div class="c-connect"><h1 class="setup-title">CONNECT YOUR LIBRARY</h1><p class="setup-text">Sign in with Plex and Nostalgex turns your library into live channels.</p></div>
@@ -4273,6 +4737,7 @@
     <!-- The package list (the Apple TV's BundleJumpSidebar): Left at the start of the guide. -->
     <div class="pkg-list" id="pkg-list" role="dialog" aria-modal="true" aria-label="Bundles"></div>
     <div class="grid-body" id="grid-body" tabindex="0" aria-label="Channel guide. Up and Down browse, Enter tunes in."></div>
+    <div class="tv-legend" aria-hidden="true"><span><i class="k-comedy"></i>Comedy</span><span><i class="k-action"></i>Action</span><span><i class="k-crime"></i>Crime</span><span><i class="k-drama"></i>Drama</span><span><i class="k-scifi"></i>Sci-Fi</span><span><i class="k-retro"></i>Classics</span><span><i class="k-holiday"></i>Holiday</span><span><i class="k-kids"></i>Kids</span><span><i class="k-weather"></i>Weather</span></div>
     <!-- The empty guide area while a load runs with the guide on screen (scripts/nostalgex-library-load.js). -->
     <div class="guide-loading" id="guide-loading" role="status" aria-live="polite">
       <div class="guide-loading-title" id="guide-loading-title"></div>
@@ -4300,7 +4765,8 @@
          content, Left or Esc comes back. Under 701px wide the rail is replaced by the tab strip. -->
     <nav class="config-rail" id="config-rail" role="tablist" aria-orientation="vertical" aria-label="Settings categories">
       <div class="config-header">
-        <img src="./tuner/logo/nostalgex-white.svg" alt="Nostalgex">
+        <img class="brand-logo" src="./tuner/logo/nostalgex-white.svg" alt="Nostalgex">
+        <span class="tv-wordmark">Sam's TV <span class="tv-wm-accent">Guide</span></span>
       </div>
       <div class="config-rail-title">SETTINGS</div>
       <button class="config-rail-item" type="button" id="rail-support" role="tab" data-tab="support" aria-selected="false" tabindex="-1" onclick="onConfigCategoryClick('support', event)">SUPPORT NOSTALGEX</button>
@@ -5080,6 +5546,9 @@
   function wxLoadSettings() {
     if (!WXE || !WXS) { WX.channelOn = false; return; }
     try { WX.place = WXE.normalizePlace(JSON.parse(wxStored(WX_KEY.place) || 'null')); } catch (e) { WX.place = null; }
+    // A TV build can carry a starting place (tizen/local/defaults.json, never committed; see tizen-tv.mjs).
+    const preset = window.NOSTALGEX_TV_DEFAULTS && WXE.normalizePlace(window.NOSTALGEX_TV_DEFAULTS.weatherPlace);
+    if (!WX.place && preset && wxStored(WX_KEY.place) === null) { WX.place = preset; lsSet(WX_KEY.place, JSON.stringify(preset)); }
     const u = wxStored(WX_KEY.units);
     WX.units = u === 'F' || u === 'C' ? u : 'auto';
     WX.channelOn = wxStored(WX_KEY.channel) !== '0';
@@ -5258,8 +5727,30 @@
       textScale: guideTextSize() === 'large' ? 1.16 : 1,
       status: WX.place ? (WX.model ? 'ready' : WX.status) : 'noplace',
       model: WX.place ? WX.model : null, updatedMs: WX.model ? WX.model.updatedMs : null,
+      backdrop: wxBackdropTick(),
       radar: WX.radar,
     };
+  }
+  // FRAME TV: the radar loop behind the weather (Sam, 2026-12-10). A US place within range of the Minneapolis radar gets
+  // the National Weather Service's KMPX loop (a public-domain GIF, no key), fetched again every 5 minutes; anywhere else,
+  // or while it fails to load, the panels keep their own solid background. Returns whether the picture is showing.
+  const WX_BACKDROP = { url: 'https://radar.weather.gov/ridge/standard/KMPX_loop.gif', everyMs: 5 * 60000, at: 0, ok: false };
+  function wxBackdropTick() {
+    const img = document.getElementById('wx-backdrop');
+    const canvas = document.getElementById('weather-screen');
+    const p = WX.place;
+    const near = !!(window.tizen && p && p.cc === 'US' && Math.abs(p.lat - 44.85) < 2.5 && Math.abs(p.lon + 93.57) < 3.5);
+    if (!img || !near) { if (canvas) canvas.classList.remove('wx-has-backdrop'); return false; }
+    const now = Date.now();
+    if (now - WX_BACKDROP.at > WX_BACKDROP.everyMs) {
+      WX_BACKDROP.at = now;
+      const next = new Image();
+      next.onload = () => { img.src = next.src; WX_BACKDROP.ok = true; img.classList.add('ok'); };
+      next.onerror = () => { if (!img.src) { WX_BACKDROP.ok = false; img.classList.remove('ok'); } };
+      next.src = WX_BACKDROP.url + '?t=' + Math.floor(now / WX_BACKDROP.everyMs);
+    }
+    if (canvas) canvas.classList.toggle('wx-has-backdrop', WX_BACKDROP.ok);
+    return WX_BACKDROP.ok;
   }
   function wxDraw() {
     const canvas = document.getElementById('weather-screen');
@@ -5295,6 +5786,9 @@
   function wxShowActions() {
     const el = document.getElementById('weather-actions');
     if (el) el.classList.toggle('on', wxActive() && !WX.place);
+    // The remote cannot reach a page button, so on the TV the button says what to press (OK, see the key handler).
+    const b = el && el.querySelector('button');
+    if (b && window.tizen) b.textContent = 'PRESS OK TO SET LOCATION';
   }
   /** Tuned onto the channel. */
   function startWeatherScreen(ch) {
@@ -5547,6 +6041,7 @@
   document.addEventListener('DOMContentLoaded', wxRenderSettings);
 
   // Exclusive rule matching: returns the owning channelID if item is exclusive, else null
+  const IS_TIZEN_TV = !!window.tizen;
   function itemGuideTitle(item) {
     const MB = globalThis.NostalgexMusicBrainz;
     if (MB) return MB.itemDisplayLine(item);
@@ -6299,7 +6794,17 @@
     // press that lets a page unmute.
     let soundWanted = false;
     try { soundWanted = localStorage.getItem('plex90_sound_on') === 'true'; } catch (e) {}
-    if (soundWanted) {
+    // The sideloaded Frame app is not held to the browser's autoplay rule, so the guide
+    // preview plays with sound from the start unless the viewer muted it (saved 'false').
+    let tvSoundOn = false;
+    try { tvSoundOn = !!window.tizen && localStorage.getItem('plex90_sound_on') !== 'false'; } catch (e) {}
+    if (tvSoundOn) {
+      const video = document.getElementById('plex-video');
+      video.muted = false;
+      videoMuted = false;
+      document.getElementById('unmute-btn').style.display = 'none';
+      updateToolbarSound();
+    } else if (soundWanted) {
       const restoreSound = (e) => {
         document.removeEventListener('click', restoreSound, true);
         document.removeEventListener('keydown', restoreSound, true);
@@ -6397,9 +6902,9 @@
     document.getElementById('grid-body').addEventListener('click', (e) => {
       const row = e.target.closest('.grid-row');
       if (!row) return;
-      const promoType = row.dataset.promo;
+      const promoType = row.dataset.promoType || row.dataset.promo;
       if (promoType === 'email') { window.__openPromoModal && window.__openPromoModal(); return; }
-      if (promoType === 'coffee') { window.open('https://buymeacoffee.com/chadmueller', '_blank', 'noopener'); return; }
+      if (promoType === 'coffee') { showConfig(); return; }
       const channelId = parseInt(row.dataset.channelId);
       if (channelId) {
         // A click or a tap is a press on that row: the cursor, the cyan highlight and the info panel go to it, as Down then Enter
@@ -6442,6 +6947,13 @@
     document.getElementById('clock-display').textContent = timeStr;
     const tbClock = document.getElementById('tb-clock');
     if (tbClock) tbClock.textContent = timeStr;
+    // Sam's TV Guide header clock: "7:42 PM" over "Mon, Dec 8" (TV only; hidden elsewhere).
+    const tvTime = document.getElementById('tv-clock-time');
+    if (tvTime) {
+      tvTime.textContent = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      document.getElementById('tv-clock-date').textContent =
+        now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+    }
   }
 
   // ══════════════════════════════════════
@@ -6762,6 +7274,7 @@
       const row = document.createElement('div');
       row.className = 'grid-row grid-row--promo grid-row--seasonal';
       row.dataset.promo = 'seasonal';
+      row.dataset.promoType = 'seasonal';
       if (guideVisible && guidePromoKey === 'seasonal') row.classList.add('focused');
       const content = document.createElement('div');
       content.className = 'grid-promo-content';
@@ -6798,11 +7311,12 @@
     const promoEmailIdx = total >= 20 ? Math.floor(total * 0.85) - 1 : -1;
     const promoEmailAt = promoEmailIdx !== promoCoffeeAt ? promoEmailIdx : -1;
 
-    function buildPromoRow(type) {
+    function buildPromoRow(type, key) {
       const row = document.createElement('div');
       row.className = 'grid-row grid-row--promo';
-      row.dataset.promo = type;
-      if (guideVisible && guidePromoKey === type) row.classList.add('focused');
+      row.dataset.promo = key;         // unique per instance: focus lands on exactly one row
+      row.dataset.promoType = type;    // what it does and its colour (coffee = SETTINGS, email = INFO)
+      if (guideVisible && guidePromoKey === key) row.classList.add('focused');
       const content = document.createElement('div');
       content.className = 'grid-promo-content';
       const dot = document.createElement('div');
@@ -6818,13 +7332,20 @@
         eyebrow.textContent = 'INFO';
         text.textContent = 'GET NOTIFIED when new channels and features drop';
       } else {
-        eyebrow.textContent = 'SUPPORT';
-        text.textContent = 'BUILT BY ONE PERSON. Support the project and help it keep growing';
+        eyebrow.textContent = 'SETTINGS';
+        text.textContent = 'DISPLAY, SOUND, SLEEP TIMER and channels — press Select to open';
       }
-      content.appendChild(dot);
-      content.appendChild(eyebrow);
-      content.appendChild(text);
-      content.appendChild(arrow);
+      if (window.tizen && type !== 'email') {
+        // On the TV the row is just the word, in the guide's programme text (Sam, 2026-12-10).
+        text.textContent = 'Settings';
+        text.classList.add('grid-promo-text--plain');
+        content.appendChild(text);
+      } else {
+        content.appendChild(dot);
+        content.appendChild(eyebrow);
+        content.appendChild(text);
+        content.appendChild(arrow);
+      }
       row.appendChild(content);
       return row;
     }
@@ -6856,6 +7377,7 @@
         bar.className = 'grid-program grid-program--live now-playing';
         bar.style.width = '100%';
         bar.style.background = `${ch.colorHex}22`;
+        bar.dataset.kind = 'weather';
         bar.textContent = wxGuideLabel();
         bar.title = bar.textContent;
         progsCol.appendChild(bar);
@@ -6900,7 +7422,9 @@
           if (isNowPlaying) {
             prog.style.background = `${ch.colorHex}22`;
           }
-          const displayTitle = itemGuideTitle(item);
+          prog.dataset.kind = guideGenre(ch);
+          // On the TV a grid block names the show only; the episode is in the info card (Sam, 2026-12-10).
+          const displayTitle = IS_TIZEN_TV && item.episodeTitle && item.title ? item.title : itemGuideTitle(item);
           prog.textContent = displayTitle;
           prog.title = displayTitle;
           prog.dataset.start = block.startSec;
@@ -6928,9 +7452,11 @@
       row.appendChild(progsCol);
       fragment.appendChild(row);
 
-      if (i === promoCoffeeAt) fragment.appendChild(buildPromoRow('coffee'));
+      // TV build: slot a SETTINGS row in after the first channel and after every 8 channels, so one is
+      // always within reach as the lineup grows (Sam reaches Settings from the guide, not a top gear).
+      if (window.tizen ? (i % 8 === 0) : (i === promoCoffeeAt)) fragment.appendChild(buildPromoRow('coffee', 'coffee-' + i));
       // selfhost:strip:start
-      if (i === promoEmailAt) fragment.appendChild(buildPromoRow('email'));
+      if (i === promoEmailAt) fragment.appendChild(buildPromoRow('email', 'email-' + i));
       // selfhost:strip:end
     });
     gridBody.appendChild(fragment);
@@ -7059,6 +7585,14 @@
   // `byViewer` is true for a tune the viewer made (a pick in the guide, channel up or down, a number key).
   // Only those are remembered for OPEN ON LAST CHANNEL; the page's own (the first channel after a load, the
   // fallback when a package goes) are not, so they never replace the channel the viewer was last on.
+  // Scroll-preview tuning (TV): the focused channel auto-tunes after a short settle so browsing
+  // the guide shows moving video, without the per-row reload that caused the scroll flash. The
+  // preview tunes at the viewer's normal STREAM QUALITY so it direct-plays and starts fast —
+  // forcing a lower res made the server transcode, which took ~4-5s of black to start.
+  // Debounced in schedulePreviewTune(); a real tune (Select / channel up-down) is immediate.
+  let previewTuneTimer = null;
+  const PREVIEW_TUNE_DELAY_MS = 150;   // settle before a preview tunes; lower = snappier, but fast scrolling fires more tunes
+
   function switchChannel(channelId, byViewer) {
     const ch = CHANNELS.find(c => c.id === channelId);
     if (!ch || !ch.enabled) return;
@@ -7151,7 +7685,9 @@
 
     // Show overlay briefly; also show fullscreen overlay if in fullscreen
     showNowPlaying();
-    if (document.fullscreenElement) {
+    if (IS_TIZEN_TV) {
+      if (isVideoFullscreen()) tvShowBanner();
+    } else if (document.fullscreenElement) {
       fsOverlayVisible = true;
       const fsEl = document.getElementById('fs-overlay');
       fsEl.classList.add('visible');
@@ -7185,6 +7721,8 @@
   // The quality a program is asked for: the viewer's STREAM QUALITY, except on the one retry capped at 1080p that follows a server
   // stream that failed or starved (the Apple TV's ladder, scripts/nostalgex-playback-recovery.js): then HIGH when the viewer set no ceiling.
   function effectiveQualityFor(item) {
+    // The viewer's saved STREAM QUALITY. The capped retry after a failed/starved server stream
+    // still asks for HIGH when no ceiling is set.
     const current = NostalgexStreamQuality.current();
     return item && item._cappedRetry && !NostalgexStreamQuality.isCapped(current) ? 'high' : current;
   }
@@ -7193,7 +7731,7 @@
     const msid = item.partKey || item.ratingKey;
     // Read once per programme: a change in Settings applies from the next one.
     // The capped retry after a failed server stream asks for HIGH when the viewer set no ceiling (see effectiveQualityFor).
-    const streamQualityAtTune = item && item._cappedRetry && !NostalgexStreamQuality.isCapped(NostalgexStreamQuality.current()) ? 'high' : NostalgexStreamQuality.current();
+    const streamQualityAtTune = effectiveQualityFor(item);
     const startTicks = item.offsetSeconds ? Math.floor(item.offsetSeconds) * 10000000 : 0;
     // No StartTimeTicks on the fallback URL. Jellyfin copies the master's query string onto
     // main.m3u8 and then onto every segment, and its segment handler refuses the parameter:
@@ -7623,6 +8161,7 @@
       if (plexStreams) {
         Object.defineProperty(item, 'audioStreams', { value: plexStreams.audio, enumerable: false, writable: true, configurable: true });
         Object.defineProperty(item, 'subtitles', { value: plexStreams.subtitles, enumerable: false, writable: true, configurable: true });
+        Object.defineProperty(item, 'plexPartId', { value: plexStreams.partId, enumerable: false, writable: true, configurable: true });
       }
       // A track other than the one Plex starts on can only be had from a server stream: a browser cannot pick a track of a
       // file it plays directly. Subtitles that live inside the file are burned into the server stream, the way a forced
@@ -7633,6 +8172,11 @@
       const subtitlePick = wantsSubtitles ? pickPlexSubtitle(item.subtitles) : null;
       const subtitleBurned = !!(subtitlePick && !subtitlePick.external);
       request.burnedSubtitleIndex = subtitleBurned ? subtitlePick.index : null;
+      // What the subtitle choice was, for the TV's web inspector (window.__subLog, last 20).
+      (window.__subLog = window.__subLog || []).push({ t: Date.now(), title: item.title, wants: wantsSubtitles,
+        streams: !!plexStreams, subs: (item.subtitles || []).map(x => [x.index, x.lang, x.external ? 'ext' : 'in', x.codec]),
+        pick: subtitlePick ? subtitlePick.index : null, burn: subtitleBurned });
+      if (window.__subLog.length > 20) window.__subLog.shift();
 
       // The file's codecs too (#326): an MP4 holding HEVC or AC-3 plays in some browsers and not in others, so a browser that cannot decode
       // them goes to the server's stream at once instead of failing first. A library saved before codecs were kept has none: the container decides, as before.
@@ -7650,8 +8194,7 @@
         const transcodeSessionId = (crypto.randomUUID && crypto.randomUUID())
           || `web-${Date.now()}-${Math.random().toString(16).slice(2)}`;
         activeTranscodeSession = { backend: request.backend, id: transcodeSessionId, serverUrl: itemServerUrl, token: itemServerToken };
-        streamUrl = `${itemServerUrl}/video/:/transcode/universal/start.m3u8`
-          + `?path=${encodeURIComponent('/library/metadata/' + item.ratingKey)}`
+        const transcodeQuery = `path=${encodeURIComponent('/library/metadata/' + item.ratingKey)}`
           + `&mediaIndex=0&partIndex=0&protocol=hls`
           + `&offset=${Math.floor(item.offsetSeconds || 0)}`
           + `&copyts=1&X-Plex-Token=${itemServerToken}`
@@ -7663,7 +8206,29 @@
           + `&X-Plex-Device=Browser&X-Plex-Device-Name=Plex90`
           + (audioPick ? `&audioStreamID=${audioPick.index}` : '')
           + (subtitleBurned ? `&subtitles=burn&subtitleStreamID=${subtitlePick.index}` : '')
-          + NostalgexStreamQuality.plexTranscodeQuery(effectiveQualityFor(item));
+          // Burning subtitles re-encodes the video. In software on a small NAS a 4K re-encode runs slower than real time
+          // (a 4K H.264 film stuttered on a DS225+), so a burn with no ceiling set is asked for at HIGH (1080p).
+          + NostalgexStreamQuality.plexTranscodeQuery(subtitleBurned && !NostalgexStreamQuality.isCapped(effectiveQualityFor(item))
+            ? 'high' : effectiveQualityFor(item));
+        // Plex burns the part's SELECTED subtitle stream and ignores subtitleStreamID in this URL (measured on 1.41.5:
+        // with only the URL asking, the video is copied and nothing is burned). So the track is selected on the part
+        // first, and the selection is cleared again when subtitles go off. This is the same per-user choice any Plex
+        // app makes when a subtitle track is picked.
+        await plexSelectSubtitle(item, itemServerUrl, itemServerToken, subtitleBurned ? subtitlePick.index : 0);
+        if (!ownsPlaybackRequest(request)) return;
+        // Plex Media Server 1.41 answers start.m3u8 with HTTP 400 unless the session has first been
+        // through /decision with the same parameters (measured on 1.41.5.9626: start alone 400,
+        // decision then start 200, burned subtitles included). Older servers ignore the extra call.
+        try {
+          const decisionAbort = new AbortController();
+          const decisionTimer = setTimeout(() => decisionAbort.abort(), 8000);
+          const decision = await fetch(`${itemServerUrl}/video/:/transcode/universal/decision?${transcodeQuery}`,
+            { signal: decisionAbort.signal, headers: { Accept: 'application/json' } });
+          if (window.__subLog && window.__subLog.length) window.__subLog[window.__subLog.length - 1].decision = decision.status;
+          clearTimeout(decisionTimer);
+        } catch (e) { /* start.m3u8 reports any real failure */ }
+        if (!ownsPlaybackRequest(request)) return;
+        streamUrl = `${itemServerUrl}/video/:/transcode/universal/start.m3u8?${transcodeQuery}`;
 
       }
     }
@@ -7683,7 +8248,14 @@
 
     if (isHLS && Hls.isSupported()) {
       hlsInstance = new Hls({
-        maxBufferLength: 30,
+        // Start as fast as possible: prefetch the first fragment during manifest parse and skip
+        // the initial bandwidth probe, so the first frame paints sooner. A small start buffer
+        // commits to playback quickly; it can grow to maxMaxBufferLength once playing. (If this
+        // ever stutters mid-stream on a slow network, raise maxBufferLength back toward 30.)
+        maxBufferLength: 6,
+        maxMaxBufferLength: 30,
+        startFragPrefetch: true,
+        testBandwidth: false,
         startPosition: item.offsetSeconds || 0,
       });
       hlsInstance.loadSource(streamUrl);
@@ -7971,6 +8543,7 @@
   }
 
   function showNowPlaying() {
+    if (IS_TIZEN_TV) return;            // the TV has one controls bar; a channel change shows it (tvShowBanner)
     if (guideLayout === 'side') return; // info panel handles metadata display
     const overlay = document.getElementById('np-overlay');
     overlay.classList.add('visible');
@@ -8014,6 +8587,7 @@
     const isMusic = MB && MB.isMusicVideoItem(shown);
     document.getElementById('info-title').textContent = shown.title;
     document.getElementById('info-description').textContent = shown.summary || '';
+    setInfoTvLines(ch, shown, preview ? preview.entry : now);
     setInfoMeta(shown, isMusic ? MB : null);
     document.getElementById('info-episode-title').textContent = isMusic
       ? (shown.artist || '')
@@ -8061,6 +8635,45 @@
     if (item && MB) { const g = MB.musicGenreDisplay(item); if (g) add('span', 'info-meta-badge', g); }
   }
 
+  // Sam's TV Guide (TV only, hidden elsewhere): "7:30 - 9:07 PM · 1h 37m" and "Movie · 2003 · PG" under the title.
+  function setInfoTvLines(ch, item, entry) {
+    const timeEl = document.getElementById('info-tv-time');
+    const catEl = document.getElementById('info-tv-cat');
+    if (!timeEl || !catEl) return;
+    const clock = sec => new Date(sec * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (ch.weather) { timeEl.textContent = 'LIVE'; }
+    else if (entry && entry.startSec && entry.endSec) {
+      timeEl.textContent = `${clock(entry.startSec)} \u2013 ${clock(entry.endSec)} \u00b7 ${tvDuration(entry.endSec - entry.startSec)}`;
+    } else timeEl.textContent = '';
+    const kind = { movie: 'Movie', series: 'TV Series', kids: 'Kids', info: 'Weather' }[guideKind(ch, item)];
+    catEl.textContent = [kind, item && item.year, item && item.contentRating].filter(Boolean).join(' \u00b7 ');
+  }
+  function tvDuration(sec) {
+    const m = Math.max(0, Math.round(sec / 60));
+    return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
+  }
+  // The guide's colour key on the TV: what kind of programme a block is.
+  // The guide's colour for a channel, from its name, so channels the viewer makes get one too. First match wins.
+  function guideGenre(ch) {
+    if (!ch) return 'drama';
+    if (ch.weather) return 'weather';
+    const n = String(ch.name || '').toUpperCase();
+    if (/HOLIDAY|CHRISTMAS|HALLOWEEN|SEASON|XMAS/.test(n)) return 'holiday';
+    if (ch.id === 160 || /KIDS|ANIMAT|CARTOON|FAMILY|PIXAR|DISNEY/.test(n)) return 'kids';
+    if (/COMED|ROM-COM|ROMCOM|SITCOM|FIELDER|STAND-UP|LAUGH/.test(n)) return 'comedy';
+    if (/CRIME|THRILL|NOIR|MYSTER|HORROR|HEIST/.test(n)) return 'crime';
+    if (/ACTION|ADVENTURE|WAR\b|WESTERN|MARTIAL/.test(n)) return 'action';
+    if (/SCI|MARVEL|SUPERHERO|HERO|FANTASY|SPACE|DC\b/.test(n)) return 'scifi';
+    if (/CLASSIC|RETRO|VINTAGE|SILENT|NOSTALG|\d0S\b/.test(n)) return 'retro';
+    return 'drama';   // prestige, auteur, indie, arthouse, documentary, world cinema
+  }
+  function guideKind(ch, item) {
+    if (ch && ch.weather) return 'info';
+    if (ch && (ch.id === 160 || /KIDS|ANIMAT|CARTOON/i.test(ch.name || ''))) return 'kids';
+    if (item && item.type === 'episode') return 'series';
+    return 'movie';
+  }
+
   // The channel line across the top of the window: "CH 05 - 90S SITCOMS", in the channel's colour.
   function setInfoChannelTag(ch) {
     const tag = document.getElementById('info-channel-tag');
@@ -8099,7 +8712,8 @@
   function setInfoPoster(item) {
     const img = document.getElementById('info-poster');
     if (!img) return;
-    const urls = infoPosterUrls(item);
+    // Frame TV: the weather channel's poster is a 1960s Minneapolis postcard bundled in the package (tizen/assets/CREDITS.md).
+    const urls = (window.tizen && item && item.live && String(item.title || '').startsWith(WXE.CHANNEL_NAME)) ? ['weather-poster.jpg'] : infoPosterUrls(item);
     const key = urls.join('|');
     if (img.dataset.key === key) return;   // the same programme: its picture stays
     img.dataset.key = key;
@@ -8254,7 +8868,14 @@
       const idx = enabled.findIndex(c => c.id === Number(row.dataset.channelId));
       if (idx >= 0) guideFocusIndex = idx;
     }
+    // On the TV, Up or Down to another row puts the highlight back on what is on now; Left and Right
+    // still move through a row's schedule (Sam, 2026-12-10).
+    if (IS_TIZEN_TV && guideCursorTime !== null) { resetGuideCursor(); renderActiveGuide(); }
     updateGuideFocus(wrapped);
+    // Moving the highlight already refreshes the inline preview panel via updateGuideFocus ->
+    // updateInfoPanel() (poster, title, what's on, progress) with no video reload. An earlier
+    // TV-only auto-tune on each settle was removed: it re-tuned the video per row and made the
+    // guide collapse/flash while scrolling (Sam, 2026-12-07). Select (Enter) still tunes.
   }
 
   // ── The programme cursor (NostalgexGuideCursor, the Apple TV's GuideProgramCursor) ──
@@ -8362,6 +8983,26 @@
     // channel, and a later programme with its time range once the cursor is later than now.
     applyGuideCursor();
     updateInfoPanel();
+    schedulePreviewTune();
+  }
+
+  // TV only: once the highlight has settled on a different channel for PREVIEW_TUNE_DELAY_MS,
+  // tune it so the inline video follows what you are browsing. Debounced on every focus move so
+  // scrolling fast through rows never fires a tune per row — that per-row video reload was the
+  // scroll flash we removed on 2026-12-07. The info panel (poster/title) already updated
+  // instantly above, at no cost; only the video waits.
+  function schedulePreviewTune() {
+    if (!window.tizen) return;                                   // TV only; web is unchanged
+    if (previewTuneTimer) { clearTimeout(previewTuneTimer); previewTuneTimer = null; }
+    if (guidePromoKey || guideStripeMode || isVideoFullscreen()) return;
+    const ch = getEnabledChannels()[guideFocusIndex];
+    if (!ch || ch.id === currentChannel) return;                 // already playing this one
+    previewTuneTimer = setTimeout(() => {
+      previewTuneTimer = null;
+      const c = getEnabledChannels()[guideFocusIndex];           // re-read: focus may have moved
+      if (!c || c.id === currentChannel || guidePromoKey || guideStripeMode || isVideoFullscreen()) return;
+      switchChannel(c.id, false);                                // byViewer=false: don't remember as last channel
+    }, PREVIEW_TUNE_DELAY_MS);
   }
 
   // ══════════════════════════════════════
@@ -8806,6 +9447,7 @@
       if (fsOverlayTimer) clearTimeout(fsOverlayTimer);
       fsOverlayVisible = false;
       document.getElementById('fs-overlay').classList.remove('visible');
+      closeTvControls(); // the controls bar lives inside the video too
     }
   });
 
@@ -9345,6 +9987,7 @@
   // the background goes through here, so a library refresh never restarts playback.
   function tuneFromGuide(channelId) {
     resetGuideCursor();
+    if (previewTuneTimer) { clearTimeout(previewTuneTimer); previewTuneTimer = null; }  // cancel a pending scroll-preview
     if (sleepStoppedPlayback && channelId === currentChannel) currentChannel = null;
     switchChannel(channelId, true);
   }
@@ -9607,9 +10250,29 @@
   // Plex: the tracks of the file about to play, from its metadata. Cached per item. Null when the server does not answer in
   // time, so a slow server never holds a channel back.
   const plexStreamCache = new Map();
+  // Parts whose subtitle stream this app selected, so turning subtitles off can clear only those.
+  const plexSubtitleSelected = new Map();
+  async function plexSelectSubtitle(item, serverUrl, token, streamId) {
+    const partId = item && item.plexPartId;
+    if (partId == null) return;
+    const key = `${serverUrl}|${partId}`;
+    if (streamId === 0 && !plexSubtitleSelected.has(key)) return;           // nothing of ours to clear
+    if (streamId !== 0 && plexSubtitleSelected.get(key) === streamId) return; // already selected
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 4000);
+    try {
+      const res = await fetch(`${serverUrl}/library/parts/${encodeURIComponent(partId)}?subtitleStreamID=${streamId}&allParts=1&X-Plex-Token=${encodeURIComponent(token)}`,
+        { method: 'PUT', signal: ctl.signal });
+      if (res.ok) { if (streamId === 0) plexSubtitleSelected.delete(key); else plexSubtitleSelected.set(key, streamId); }
+      if (window.__subLog && window.__subLog.length) window.__subLog[window.__subLog.length - 1].select = res.status;
+    } catch (e) { /* the stream still plays, without the burn */ }
+    clearTimeout(timer);
+  }
   async function loadPlexStreams(item, serverUrl, token) {
     const key = `${serverUrl}|${item.ratingKey}`;
-    if (plexStreamCache.has(key)) return plexStreamCache.get(key);
+    // Kept 10 minutes: a subtitle file added beside the film (and a Plex rescan) shows up without restarting the app.
+    const hit = plexStreamCache.get(key);
+    if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 2500);
     try {
@@ -9619,13 +10282,16 @@
       const data = await res.json();
       const meta = ((data.MediaContainer || {}).Metadata || [])[0];
       const part = meta && meta.Media && meta.Media[0] && meta.Media[0].Part && meta.Media[0].Part[0];
-      const out = { audio: [], subtitles: [] };
+      const out = { audio: [], subtitles: [], partId: part && part.id != null ? part.id : null, at: Date.now() };
       for (const st of ((part && part.Stream) || [])) {
         const lang = String(st.languageCode || '').toLowerCase();
         if (st.streamType === 2) {
           out.audio.push({ index: st.id, lang, codec: String(st.codec || '').toLowerCase(), channels: st.channels || 0,
             title: st.displayTitle || st.title || 'Audio', rawTitle: st.title || '', isDefault: st.selected === true || st.selected === 1 });
         } else if (st.streamType === 3) {
+          // Closed captions carried inside the video (EIA-608/708) are not a track Plex can serve or burn: a pick of one
+          // showed nothing (The Florida Project lists one ahead of its real SRT track).
+          if (/^eia_?(608|708)$/.test(String(st.codec || '').toLowerCase())) continue;
           out.subtitles.push({ index: st.id, lang, forced: st.forced === true || st.forced === 1, codec: String(st.codec || st.format || '').toLowerCase(),
             external: !!st.key, plexKey: st.key || '' });
         }
@@ -9646,7 +10312,9 @@
     const usable = (Array.isArray(subs) ? subs : []).filter(s => !s.external || ['srt', 'subrip'].includes(s.codec));
     if (usable.length === 0) return null;
     const pref = resolveSubtitleLanguage();
-    return usable.find(s => !s.forced && langMatches(s.lang, pref))
+    // A subtitle file beside the film first: the page draws it, so the server never has to burn it in.
+    return usable.find(s => s.external && !s.forced && langMatches(s.lang, pref))
+        || usable.find(s => !s.forced && langMatches(s.lang, pref))
         || usable.find(s => s.forced && langMatches(s.lang, pref))
         || null;
   }
@@ -9813,6 +10481,7 @@
   let fsOverlayTimer = null;
 
   function toggleFsOverlay() {
+    if (IS_TIZEN_TV) { if (isVideoFullscreen()) tvShowBanner(); return; }
     // Enter fullscreen if not already. requestFullscreen is undefined on iPhone, where
     // this overlay is keyboard-only anyway, so guard rather than throw.
     if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
@@ -9833,6 +10502,7 @@
   }
 
   function showFsOverlayFor(ms) {
+    if (IS_TIZEN_TV) { if (isVideoFullscreen()) tvShowBanner(); return; }
     const el = document.getElementById('fs-overlay');
     fsOverlayVisible = true;
     el.classList.add('visible');
@@ -10462,7 +11132,9 @@
     { tab: 'bundles', title: 'CHANNELS & BUNDLES', sub: 'Bundles, franchises, collections and the schedule' },
     { tab: 'server',  title: 'SERVERS & ACCOUNTS', sub: 'Libraries, servers, rescan and sign out' },
     { tab: 'help',    title: 'KEYBOARD', sub: 'Every key, and the version' },
-  ];
+  // Sam's TV Guide (TV build): drop the SUPPORT category from the Settings rail entirely, so
+  // the branded tip/coffee section is neither shown nor reachable by remote.
+  ].filter(c => !(window.tizen && c.tab === 'support'));
 
   // Choose a category. The content swaps at once and focus stays where it is, so Up and Down in the
   // rail browse the categories without leaving it. `enter` also moves into the content.
@@ -13778,6 +14450,151 @@
   }
 
   // ══════════════════════════════════════
+  // PLAYBACK CONTROLS MENU (TV)
+  // Down opens a bar over the fullscreen video with Play-Pause, Subtitles and Audio; Left/Right
+  // move between them, OK presses one, Up or Back closes it, and it auto-hides when idle. The
+  // Frame remote has no colour buttons, so this is the only way to reach these from the couch.
+  // Selection is a .focused class, not real DOM focus, so the global Enter handler below (which
+  // clicks whatever the browser has focused) never fires on these buttons as well.
+  // ══════════════════════════════════════
+  let tvControlsOpen = false;
+  let tvcIndex = 0;
+  let tvcHideTimer = null;
+  const TVC_IDS = ['tvc-playpause', 'tvc-subs', 'tvc-audio'];
+
+  function tvcArmHide() {
+    if (tvcHideTimer) clearTimeout(tvcHideTimer);
+    tvcHideTimer = setTimeout(closeTvControls, 6000);
+  }
+  function tvcRefreshLabels() {
+    const v = document.getElementById('plex-video');
+    const ppIco = document.getElementById('tvc-playpause-ico');
+    const ppLbl = document.getElementById('tvc-playpause-lbl');
+    if (ppIco && ppLbl) {
+      const paused = !v || v.paused;
+      ppIco.innerHTML = paused ? '&#9654;' : '&#10074;&#10074;';
+      ppLbl.textContent = paused ? 'Play' : 'Pause';
+    }
+    const subsLbl = document.getElementById('tvc-subs-lbl');
+    if (subsLbl) subsLbl.textContent = subtitlesEnabled ? 'Subtitles: On' : 'Subtitles: Off';
+    tvcRefreshDetails();
+    const audioLbl = document.getElementById('tvc-audio-lbl');
+    const audioBtn = document.getElementById('tvc-audio');
+    if (audioLbl && audioBtn) {
+      const streams = (currentPlayingItem && currentPlayingItem.audioStreams) || [];
+      if (streams.length > 1) {
+        const cur = currentAudioStream();
+        const name = cur ? String(cur.title || cur.lang || 'Audio') : 'Audio';
+        audioLbl.textContent = 'Audio: ' + name;
+        audioBtn.classList.remove('tvc-btn--disabled');
+      } else {
+        const only = streams[0];
+        audioLbl.textContent = only ? 'Audio: ' + String(only.title || only.lang || 'Default') : 'Audio: None';
+        audioBtn.classList.add('tvc-btn--disabled');
+      }
+    }
+  }
+  // The bar's top half (mockup v6 "Watching"): channel badge, title and meta, and the programme's
+  // progress from the schedule with its start, time left and end.
+  function tvcRefreshDetails() {
+    const ch = CHANNELS.find(c => c.id === currentChannel);
+    const item = currentPlayingItem;
+    const entry = ch && ch.schedule && ch.schedule[0];
+    const set = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+    set('tvc-badge', ch ? `CH ${chNum(ch)} \u00b7 ${String(ch.name || '').toUpperCase()}${item ? ' \u00b7 ' + item.title : ''}` : '');
+    set('tvc-title', item ? item.title : '');
+    const kind = { movie: 'Movie', series: 'TV Series', kids: 'Kids', info: 'Weather' }[guideKind(ch, item)];
+    const len = entry && entry.endSec ? tvDuration(entry.endSec - entry.startSec) : '';
+    set('tvc-meta', [kind, item && item.year, item && item.contentRating, len].filter(Boolean).join(' \u00b7 '));
+    const fill = document.getElementById('tvc-pfill');
+    if (entry && entry.startSec && entry.endSec && !(ch && ch.weather)) {
+      const now = Date.now() / 1000;
+      const clock = sec => new Date(sec * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      if (fill) fill.style.width = Math.min(100, Math.max(0, (now - entry.startSec) / (entry.endSec - entry.startSec) * 100)) + '%';
+      set('tvc-start', clock(entry.startSec));
+      set('tvc-left', '\u2212' + tvDuration(entry.endSec - now) + ' left');
+      set('tvc-end', clock(entry.endSec));
+    } else {
+      if (fill) fill.style.width = '100%';
+      set('tvc-start', ''); set('tvc-left', 'LIVE'); set('tvc-end', '');
+    }
+  }
+  function tvcPaint() {
+    TVC_IDS.forEach((id, i) => {
+      const b = document.getElementById(id);
+      if (b) b.classList.toggle('focused', tvControlsOpen && i === tvcIndex);
+    });
+  }
+  function openTvControls() {
+    const el = document.getElementById('tv-controls');
+    if (!el) return;
+    tvControlsOpen = true;
+    tvcIndex = 0;
+    tvcRefreshLabels();
+    tvcPaint();
+    el.classList.add('visible');
+    tvcArmHide();
+    if (tvcTick) clearInterval(tvcTick);
+    tvcTick = setInterval(tvcRefreshDetails, 1000);   // the progress line keeps time while the bar is up
+  }
+  let tvcTick = null;
+  // After a channel change in full screen: the same bar, with no button focused, so the arrows still
+  // change channel. OK or Down while it is up opens it for real (openTvControls).
+  function tvShowBanner() {
+    const el = document.getElementById('tv-controls');
+    if (!el || tvControlsOpen) return;
+    tvcRefreshLabels();
+    tvcPaint();
+    el.classList.add('visible');
+    if (tvcHideTimer) clearTimeout(tvcHideTimer);
+    tvcHideTimer = setTimeout(closeTvControls, 4000);
+    if (tvcTick) clearInterval(tvcTick);
+    tvcTick = setInterval(tvcRefreshDetails, 1000);
+  }
+  function closeTvControls() {
+    if (tvcHideTimer) { clearTimeout(tvcHideTimer); tvcHideTimer = null; }
+    if (tvcTick) { clearInterval(tvcTick); tvcTick = null; }
+    tvControlsOpen = false;
+    const el = document.getElementById('tv-controls');
+    if (el) el.classList.remove('visible');
+    tvcPaint();
+  }
+  function tvcMove(dir) {
+    tvcIndex = (tvcIndex + dir + TVC_IDS.length) % TVC_IDS.length;
+    tvcPaint();
+    tvcArmHide();
+  }
+  function tvcToast(msg) {
+    const toast = document.getElementById('retro-toast');
+    if (!toast) return;
+    toast.textContent = msg;
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 1400);
+  }
+  function tvcCycleAudio() {
+    const item = currentPlayingItem;
+    const streams = (item && item.audioStreams) || [];
+    if (streams.length < 2) { tvcToast('ONLY ONE AUDIO TRACK'); return; }
+    const cur = currentAudioStream();
+    const at = cur ? streams.findIndex(s => s.index === cur.index) : -1;
+    const next = streams[(at + 1 + streams.length) % streams.length];
+    if (next) chooseTrack('audio', String(next.index)); // restarts the stream with the new track
+  }
+  function tvcActivate() {
+    const id = TVC_IDS[tvcIndex];
+    if (id === 'tvc-playpause') {
+      const v = document.getElementById('plex-video');
+      if (v) { if (v.paused) v.play().catch(() => {}); else v.pause(); }
+    } else if (id === 'tvc-subs') {
+      toggleSubtitles();
+    } else if (id === 'tvc-audio') {
+      tvcCycleAudio();
+    }
+    setTimeout(tvcRefreshLabels, 300);
+    tvcArmHide();
+  }
+
+  // ══════════════════════════════════════
   // KEYBOARD NAVIGATION
   // ══════════════════════════════════════
   document.addEventListener('keydown', (e) => {
@@ -13936,8 +14753,22 @@
       return;
     }
 
+    // On the Frame in full screen, guideVisible stays true behind the video, so Up/Down/OK used to
+    // drive an invisible guide (and OK retuned to wherever its cursor had wandered). There, with no
+    // overlay up, those keys belong to the player: Down or OK opens the controls bar, Up changes channel.
+    // The weather channel with no place set: OK opens the place search (its button can't take remote focus).
+    if (window.tizen && key === 'Enter' && appState === 'player' && isVideoFullscreen() && wxActive() && !WX.place) {
+      closeTvControls();
+      toggleFullscreen();   // Settings draws outside the full-screen picture
+      wxOpenSettings();
+      e.preventDefault();
+      return;
+    }
+    const tvFullscreenKey = document.documentElement.classList.contains('tizen-tv') && isVideoFullscreen() &&
+      !fsOverlayVisible && (key === 'ArrowUp' || key === 'ArrowDown' || key === 'Enter');
+
     // Guide navigation (when guide is visible and focused)
-    if (appState === 'guide' || (guideVisible && appState === 'player')) {
+    if (!tvFullscreenKey && (appState === 'guide' || (guideVisible && appState === 'player'))) {
       // On the package stripe: Up and Down step between packages (wrapping), select (Enter or Space) jumps the guide to the first channel of
       // the bundle the stripe is on, Right (or Esc) goes back to the rows, Left opens the hidden bundle list (Chad 2026-11-16, as on the Apple TV).
       if (guideStripeMode) {
@@ -14064,6 +14895,17 @@
     }
 
     // Player mode
+
+    // Playback controls menu open: the d-pad drives it and nothing else gets the keys.
+    if (tvControlsOpen) {
+      if (key === 'ArrowLeft') { tvcMove(-1); }
+      else if (key === 'ArrowRight') { tvcMove(1); }
+      else if (key === 'Enter' || key === ' ') { tvcActivate(); }
+      else { closeTvControls(); } // Up, Down, Back/Escape, anything else closes it
+      e.preventDefault();
+      return;
+    }
+
     if (key === 'g' || key === 'G') {
       toggleFsOverlay();
       e.preventDefault();
@@ -14079,8 +14921,8 @@
       e.preventDefault();
       return;
     }
-    if (key === 'ArrowDown') {
-      nextChannel();
+    if (key === 'ArrowDown' || (tvFullscreenKey && key === 'Enter')) {
+      openTvControls(); // Down (or OK on the Frame) opens the controls bar; channel changing stays on Up / Left / Right
       e.preventDefault();
       return;
     }
@@ -14476,5 +15318,104 @@
 })();
 </script>
 <!-- selfhost:strip:end -->
+  <!-- ───────────────────────────────────────────────────────────────────────
+       Samsung Tizen remote-control bridge (sideloaded Frame build only).
+       No-op in a normal browser: everything is guarded by window.tizen. It
+       translates the TV's hardware keys onto keys the tuner already handles,
+       so none of the tuner's own navigation code is touched. See tizen/TIZEN.md.
+       To retune a color key, edit COLOR_KEYS below (left = Tizen keyCode).
+       ──────────────────────────────────────────────────────────────────── -->
+  <script>
+  (function () {
+    if (!window.tizen || !tizen.tvinputdevice) return;   // runs only on the TV
+
+    // Hardware keys the app must opt into. Arrows, Enter and Return arrive as
+    // ordinary keyboard events already, so they are not listed here.
+    var REGISTER = ['ChannelUp', 'ChannelDown', 'MediaPlayPause', 'MediaPlay',
+                    'MediaPause', 'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow',
+                    'ColorF3Blue'];
+    // Also every media and channel key this TV says it has (Stop, Rewind, Fast-forward, Track
+    // next/previous, Previous channel...). Never volume, mute or power: those stay with the TV.
+    try {
+      tizen.tvinputdevice.getSupportedKeys().forEach(function (k) {
+        if (/^(Media|Channel|PreviousChannel)/.test(k.name) && REGISTER.indexOf(k.name) < 0) REGISTER.push(k.name);
+      });
+    } catch (e) {}
+    REGISTER.forEach(function (name) {
+      try { tizen.tvinputdevice.registerKey(name); } catch (e) {}
+    });
+
+    // Diagnostic: the last 60 key events the page received (code, key, down/up), readable over the
+    // web inspector as window.__tvKeyLog. The Frame's Play/Pause and Channel keys did not arrive
+    // (2026-12-09); this shows what the remote sends instead, if anything.
+    window.__tvKeyLog = [];
+    function logKey(e) {
+      window.__tvKeyLog.push([Date.now(), e.type === 'keydown' ? 'd' : 'u', e.keyCode, e.key]);
+      if (window.__tvKeyLog.length > 60) window.__tvKeyLog.shift();
+    }
+    window.addEventListener('keydown', logKey, true);
+    window.addEventListener('keyup', logKey, true);
+
+    // Color keys → a tuner shortcut. These four are the only product choice here.
+    var COLOR_KEYS = {
+      403: 'g',   // RED    -> guide overlay
+      404: 'm',   // GREEN  -> mute / unmute
+      405: 'c',   // YELLOW -> subtitles
+      406: 'i'    // BLUE   -> playback info
+    };
+
+    // Dispatch a key the tuner's own keydown handler understands. Synthetic
+    // events carry keyCode 0, so our own capture listener below ignores them
+    // (no recursion) and the tuner's document handler acts on them.
+    function sendKey(k) {
+      document.dispatchEvent(new KeyboardEvent('keydown',
+        { key: k, bubbles: true, cancelable: true }));
+    }
+
+    // Back: let the tuner's Escape handling step up one level. If no handler
+    // consumes it we are at the top level, so leave the app. In a text field,
+    // Back just leaves the field rather than quitting.
+    function goBack() {
+      // In fullscreen, Back drops to the guide — never exits the app.
+      if (document.fullscreenElement) {
+        if (document.exitFullscreen) { document.exitFullscreen().catch(function () {}); }
+        return;
+      }
+      var a = document.activeElement;
+      if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { a.blur(); return; }
+      var esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      var notConsumed = document.dispatchEvent(esc);
+      if (notConsumed) {
+        try { tizen.application.getCurrentApplication().exit(); } catch (e) {}
+      }
+    }
+
+    function togglePlay() {
+      var v = document.querySelector('video');
+      if (!v) return;
+      if (v.paused) { v.play().catch(function () {}); } else { v.pause(); }
+    }
+
+    // Capture phase, so the hardware keys are seen before anything else and the
+    // TV's own tuner never acts on Channel/Play keys.
+    window.addEventListener('keydown', function (e) {
+      switch (e.keyCode) {
+        case 10009: goBack(); break;              // RETURN / Back
+        // Channel Up/Down (and track next/previous) change channel directly. They used to send the
+        // Down/Up arrows, but in full screen Down opens the controls bar.
+        case 427: case 10233: if (typeof nextChannel === 'function') nextChannel(); break;  // Channel Up / Next
+        case 428: case 10232: if (typeof prevChannel === 'function') prevChannel(); break;  // Channel Down / Previous
+        case 10252:                               // Play / Pause
+        case 415:                                 // Play
+        case 19:    togglePlay(); break;          // Pause
+        default:
+          if (COLOR_KEYS[e.keyCode]) { sendKey(COLOR_KEYS[e.keyCode]); break; }
+          return;   // not one of ours; let it through untouched
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
+  })();
+  </script>
 </body>
 </html>

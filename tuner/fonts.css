@@ -17,3 +17,27 @@
   font-display: swap;
   src: url('./fonts/DMMono-Medium.ttf') format('truetype');
 }
+
+/* Clean Techno guide faces (Sam's pick 2026-12-08): Quantico (display) + Electrolize (body).
+   Google Fonts, SIL OFL / Apache-2.0. Used only by the TV guide via --guide-font(-display). */
+@font-face {
+  font-family: 'Quantico';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/Quantico-Regular.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Quantico';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./fonts/Quantico-Bold.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Electrolize';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/Electrolize-Regular.ttf') format('truetype');
+}

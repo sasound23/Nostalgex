@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sam's TV Guide — v3</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background:#15161a; color:#e8e9ee;
+    font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    padding:28px clamp(12px,3vw,48px) 56px; display:flex; flex-direction:column; gap:14px; align-items:center;
+  }
+  .head { max-width:1180px; width:100%; }
+  .head h1 { font-size:22px; font-weight:800; }
+  .head p { color:#9aa0ad; font-size:14px; margin-top:5px; line-height:1.5; }
+
+  .tv {
+    container-type:inline-size; aspect-ratio:16/9; width:100%; max-width:1180px;
+    border-radius:10px; overflow:hidden; position:relative;
+    background:#0E1530; box-shadow:0 12px 44px rgba(0,0,0,.5); border:1px solid rgba(255,255,255,.06);
+    font-family: inherit;
+  }
+  .safe { position:absolute; inset:3cqw 2.6cqw; display:flex; flex-direction:column; }
+
+  .topbar { display:flex; justify-content:space-between; align-items:baseline; }
+  .wordmark { font-size:2.8cqw; font-weight:800; letter-spacing:.14em; color:#F2F3F7; }
+  .wordmark b { color:#F5B301; }
+  .clock { font-size:2cqw; color:#9AA3C0; font-variant-numeric:tabular-nums; }
+
+  /* detail banner (A colors) */
+  .detail { display:flex; gap:2cqw; margin-top:1.6cqw; height:24cqw; }
+  .detail .info { flex:1; background:linear-gradient(120deg,#1C2550 0%,#0E1530 100%);
+    border-radius:1cqw; padding:1.8cqw 2cqw; display:flex; flex-direction:column; justify-content:center; }
+  .detail .info .t { font-size:3.2cqw; font-weight:800; color:#F5B301; line-height:1.05; }
+  .detail .info .time { font-size:1.6cqw; color:#F2F3F7; margin-top:.6cqw; }
+  .detail .info .cat { font-size:1.3cqw; color:#9AA3C0; margin-top:.2cqw; letter-spacing:.05em; }
+  .detail .info .desc { font-size:1.5cqw; color:#dfe3ef; margin-top:1cqw; line-height:1.4; max-width:48cqw; font-weight:400; }
+  .detail .promo { width:33cqw; border-radius:1cqw; position:relative; overflow:hidden;
+    background: radial-gradient(90% 80% at 72% 28%, #3A4A86 0%, rgba(0,0,0,0) 55%), linear-gradient(135deg,#243069 0%,#0C1330 100%); }
+  .detail .promo .badge { position:absolute; right:1.2cqw; bottom:1cqw; font-size:1.2cqw; font-weight:700; letter-spacing:.1em; color:#F5B301; }
+
+  /* rows: navy striped, colored TYPE bar on the left edge */
+  .rows { margin-top:1.3cqw; display:flex; flex-direction:column; gap:.5cqw; flex:1; }
+  .row { display:flex; align-items:stretch; background:#182044; border-radius:.7cqw; overflow:hidden; flex:1; min-height:0; }
+  .row.alt { background:#121A38; }
+  .row .bar { width:.7cqw; flex:none; }
+  .row .cell { width:12cqw; flex:none; display:flex; flex-direction:column; justify-content:center; padding:0 1.2cqw; }
+  .row .cell .n { font-size:2.4cqw; font-weight:800; color:#F5B301; line-height:1; }
+  .row .cell .cs { font-size:1.1cqw; color:#9AA3C0; letter-spacing:.06em; margin-top:.25cqw; }
+  .row .prog { flex:1; display:flex; align-items:center; padding:0 1.6cqw; font-size:1.9cqw; color:#F2F3F7; min-width:0; }
+  .row .prog span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  /* type colors */
+  .t-movie  { background:#B07A32; }
+  .t-series { background:#3E7CA8; }
+  .t-kids   { background:#7A5BB0; }
+  .t-info   { background:#4E7066; }
+
+  /* selected */
+  .row.on { background:#2A2238; box-shadow:0 0 0 .2cqw #F5B301; position:relative; z-index:2; }
+  .row.on .cell .n { color:#F5B301; }
+
+  /* legend */
+  .legend { display:flex; gap:2cqw; margin-top:1cqw; font-size:1.2cqw; color:#9AA3C0; align-items:center; }
+  .legend .k { display:flex; align-items:center; gap:.5cqw; }
+  .legend .k i { width:1.1cqw; height:1.1cqw; border-radius:.2cqw; display:inline-block; }
+
+  .np { margin-top:1cqw; display:flex; align-items:center; gap:1.4cqw; background:#1C2550; border-radius:.7cqw; padding:.9cqw 1.4cqw; }
+  .np .npnum { font-size:2.2cqw; font-weight:800; color:#F5B301; }
+  .np .mid { flex:1; min-width:0; }
+  .np .mid .t { font-size:1.6cqw; color:#F2F3F7; }
+  .np .mid .s { font-size:1.15cqw; color:#9AA3C0; }
+  .np .bar2 { width:22cqw; height:.7cqw; background:rgba(255,255,255,.16); border-radius:1cqw; overflow:hidden; }
+  .np .bar2 i { display:block; height:100%; width:38%; background:#F5B301; }
+  .np .btn { font-size:1.35cqw; font-weight:700; color:#0E1530; background:#F5B301; border-radius:.5cqw; padding:.55cqw 1.1cqw; white-space:nowrap; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <h1>Sam's TV Guide — v3 (A colors + defined type-color system)</h1>
+    <p>Back to the deep-navy + amber palette you liked. Color now means <b>content type</b> (bronze = movie, blue = series, etc. — see legend), applied as a left edge bar, so a movie-heavy lineup stays calm instead of rainbow. <b>Fonts are a clean placeholder</b> (proper lowercase, no more all-caps/garbled text) until you pick a real typeface — it swaps in one line.</p>
+  </div>
+
+  <div class="tv">
+    <div class="safe">
+      <div class="topbar">
+        <div class="wordmark">SAM'S TV <b>GUIDE</b></div>
+        <div class="clock">7:42 PM</div>
+      </div>
+
+      <div class="detail">
+        <div class="info">
+          <div class="t">Elf</div>
+          <div class="time">7:30 – 9:07 PM</div>
+          <div class="cat">Movie · 2003 · PG</div>
+          <div class="desc">A man raised as one of Santa's elves travels to New York City to find his real father — and spread a little Christmas cheer along the way.</div>
+        </div>
+        <div class="promo"><div class="badge">NOW PLAYING</div></div>
+      </div>
+
+      <div class="rows">
+        <div class="row"><div class="bar t-movie"></div><div class="cell"><div class="n">101</div><div class="cs">RETRO</div></div><div class="prog"><span>Big Trouble in Little China</span></div></div>
+        <div class="row alt"><div class="bar t-movie"></div><div class="cell"><div class="n">110</div><div class="cs">COMEDY</div></div><div class="prog"><span>When Harry Met Sally…</span></div></div>
+        <div class="row on"><div class="bar t-movie"></div><div class="cell"><div class="n">191</div><div class="cs">CINEMA</div></div><div class="prog"><span>Elf</span></div></div>
+        <div class="row alt"><div class="bar t-series"></div><div class="cell"><div class="n">150</div><div class="cs">PRESTIGE</div></div><div class="prog"><span>Succession — S2 E8</span></div></div>
+        <div class="row"><div class="bar t-movie"></div><div class="cell"><div class="n">205</div><div class="cs">ACTION</div></div><div class="prog"><span>Iron Man</span></div></div>
+        <div class="row alt"><div class="bar t-info"></div><div class="cell"><div class="n">299</div><div class="cs">WEATHER</div></div><div class="prog"><span>Local Forecast — Minneapolis</span></div></div>
+      </div>
+
+      <div class="legend">
+        <div class="k"><i class="t-movie"></i>Movie</div>
+        <div class="k"><i class="t-series"></i>TV Series</div>
+        <div class="k"><i class="t-kids"></i>Kids</div>
+        <div class="k"><i class="t-info"></i>Weather / Info</div>
+      </div>
+
+      <div class="np">
+        <div class="npnum">191</div>
+        <div class="mid"><div class="t">Elf</div><div class="s">Movie · 2003 · started 7:30 PM</div></div>
+        <div class="bar2"><i></i></div>
+        <div class="btn">▌▌ PAUSE</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
