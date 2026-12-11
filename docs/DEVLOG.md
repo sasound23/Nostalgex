@@ -41,6 +41,8 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Found, not changed.** The remote's Play/Pause and Channel Up presses never reached the page at all (the key log recorded none, although `registerKey` succeeds and an injected keyCode 10252 toggles the video). Cause unknown; not fixed. In the guide, Right moves the time cursor to the next programme and the info panel follows it (Apple TV behaviour), which reads on the TV as "the next programme is selected". The TV's clock and time zone match (America/Chicago).
 
+**Changed.** Tizen app icon (`tizen/icon.png`) is now a black open-book line drawing on white, 512x512, replacing the previous artwork; packaged, signed and installed on a Frame TV. On the `tizen` branch. The old icon is kept locally, not committed.
+
 ## 2026-12-04 (Roku 1.0.16 branch: I-104 reproduced, root cause found)
 
 **Why.** A second reporter (Jellyfin, Roku TV) said the ring starts after LOCAL WEATHER (CH 299) and "follows me" to every channel after it. That is a sequence, so it could be run.
